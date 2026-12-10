@@ -2,12 +2,15 @@
 // Every feature lives in its own file; everything runs from loop() without blocking delays.
 //   door_hw.cpp (+ lib/door state machine)   step 1: door
 //   car.cpp, net.cpp, light.cpp              step 2: E1 automatic light
+//   charge.cpp, rgb.cpp                      step 3: M13 EV charging
 #include <Arduino.h>
 #include "pins.h"
 #include "door_hw.h"
 #include "car.h"
 #include "net.h"
 #include "light.h"
+#include "charge.h"
+#include "rgb.h"
 
 // At boot every output goes to its safe level before anything else runs.
 static void allOutputsSafe() {
@@ -16,7 +19,7 @@ static void allOutputsSafe() {
     pinMode(p, OUTPUT);
     digitalWrite(p, LOW);
   }
-  const uint8_t rgb[] = {RGB_R, RGB_G, RGB_B};  // common-anode RGB LED: HIGH = off
+  const uint8_t rgb[] = {RGB_R, RGB_G, RGB_B};  // RGB module (common cathode): LOW = off
   for (uint8_t p : rgb) {
     pinMode(p, OUTPUT);
     digitalWrite(p, RGB_OFF);
@@ -34,10 +37,13 @@ static void printStatus() {
                 out > 0 ? String(out, 0).c_str() : "-", doorOutsideBlocked() ? "BLOCKED" : "clear",
                 car > 0 ? String(car, 0).c_str() : "-", carPresent() ? "PRESENT" : "none", lightModeName(),
                 lightIsOn() ? "ON" : "off", lightReason(), lightIsDark() ? "" : " [daylight]");
+  Serial.printf("[status] charging %s (%s) | battery %.0f%% | %lu s | %.2f W, %.4f Wh (estimated)\n",
+                chargeStateName(), chargeReason(), chargeBatteryPct(), (unsigned long)chargeSessionS(),
+                chargePowerW(), chargeEnergyWh());
 }
 
 // Serial commands for testing: o/c/s = open/close/stop, a/n/f = light AUTO/ON/OFF,
-// d = toggle "demo: always dark", ? = status.
+// d = toggle "demo: always dark", x = stop charging, p = RGB pin check, r = RGB colour check, ? = status.
 static void serialCommands() {
   if (!Serial.available()) return;
   const char c = Serial.read();
@@ -52,6 +58,9 @@ static void serialCommands() {
       lightSetDemoDark(!lightDemoDark());
       Serial.printf("[light] demo always dark: %s\n", lightDemoDark() ? "on" : "off");
       break;
+    case 'x': chargeStop("stopped by user"); break;
+    case 'r': rgbTest(120000); break;
+    case 'p': rgbPinTest(120000); break;
     case '?': printStatus(); break;
     default: break;
   }
@@ -66,6 +75,7 @@ void setup() {
   carBegin();
   netBegin();
   lightBegin();
+  chargeBegin();
 }
 
 void loop() {
@@ -73,5 +83,7 @@ void loop() {
   carLoop();
   netLoop();
   lightLoop();
+  chargeLoop();
+  rgbLoop();
   serialCommands();
 }
