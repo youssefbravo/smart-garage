@@ -24,13 +24,13 @@ constexpr uint8_t AIN1 = 42;  // direction input 1
 constexpr uint8_t AIN2 = 41;  // direction input 2
 constexpr uint8_t PWMA = 40;  // speed (PWM)
 
-// ---------- RGB light (330 ohm each) ----------
-// The hardware test found a COMMON-ANODE LED: long leg on 3.3 V, a colour lights when its pin is LOW.
+// ---------- RGB light module (common cathode: its 4th pin is GND) ----------
+// HIGH lights a colour, LOW = off. An "off" pin is never held HIGH.
 constexpr uint8_t RGB_R = 48;    // red (on some boards GPIO48 also feeds the onboard RGB LED)
 constexpr uint8_t RGB_G = 47;    // green
 constexpr uint8_t RGB_B = 21;    // blue
-constexpr uint8_t RGB_ON = 0;    // LOW lights a colour (common anode)
-constexpr uint8_t RGB_OFF = 1;   // HIGH turns a colour off
+constexpr uint8_t RGB_ON = 1;    // HIGH lights a colour
+constexpr uint8_t RGB_OFF = 0;   // LOW = off
 
 // ---------- Light beam: LDR from 3.3 V to the pin, 330 ohm from the pin to GND, laser always on ----------
 constexpr uint8_t BEAM_ADC = 1;  // analog input: beam on the LDR = high reading, blocked = low
