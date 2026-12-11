@@ -1,5 +1,7 @@
 # Smart Garage: ESP32-S3 firmware
 
+[![CI](https://github.com/youssefbravo/SMART-GARAGE/actions/workflows/ci.yml/badge.svg)](https://github.com/youssefbravo/SMART-GARAGE/actions/workflows/ci.yml)
+
 A scale-model smart garage: a motorised door with safety sensors, automatic lighting, and an EV charging point with RFID access. You control it with physical buttons, an OLED screen, and a PIN-protected phone web app served by the board itself.
 
 Built with PlatformIO, the Arduino framework, and C/C++ on an ESP32-S3-DevKitC-1 (N16R8).
