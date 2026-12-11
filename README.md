@@ -14,6 +14,8 @@ The firmware is C/C++ with PlatformIO and the Arduino framework, on an ESP32-S3-
 
 Early prototype of the door logic: [door-fsm](https://github.com/youssefbravo/door-fsm).
 
+**Project report (PDF):** [how it got built, from the wood to the last test](docs/smart-garage-report.pdf), written for my Embedded Systems course.
+
 ## What it does
 
 | Part | What it does |
@@ -180,7 +182,7 @@ src/hwtest/      bring-up tool: separate one-file test firmware (pio run -e hwte
 test/            Unity unit tests (pio test -e native)
 tools/           hardware-in-the-loop test
 hardware/        bill of materials, wiring diagram, schematic, photos
-docs/            screenshots
+docs/            project report (PDF), screenshots
 ```
 
 ## What I learned
