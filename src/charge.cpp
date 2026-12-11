@@ -1,13 +1,15 @@
-#include "charge.h"
+﻿#include "charge.h"
+#include <Wire.h>
 #include <SPI.h>
 #include <MFRC522.h>
+#include <Adafruit_INA260.h>
 #include "pins.h"
 #include "car.h"
 #include "rgb.h"
 
 // ---------- Cards ----------
-static const byte CARD_ALLOWED[] = {0x10, 0x08, 0x37, 0x56};  // card
-static const byte CARD_REFUSED[] = {0xB3, 0x29, 0x51, 0xE6};  // key tag
+// Only the key tag charges. Any other card (including the old white card) blinks red.
+static const byte TAG_ALLOWED[] = {0xB3, 0x29, 0x51, 0xE6};  // key tag
 
 // ---------- Tuning ----------
 constexpr uint32_t CARD_POLL_MS = 150;
@@ -16,11 +18,17 @@ constexpr uint32_t REFUSED_BLINK_MS = 3000;  // red blinking this long
 constexpr uint32_t BLINK_HALF_MS = 250;
 constexpr uint32_t FILL_MS = 60000;          // simulated battery 0 -> 100% in about 60 s
 constexpr uint32_t MAX_SESSION_MS = 120000;  // safety: no session longer than 120 s
-// No current sensor (the INA219 was removed): power is estimated from the 12 V supply and the 47 ohm load.
-constexpr float SUPPLY_V = 12.0f;
-constexpr float EST_W = SUPPLY_V * SUPPLY_V / CHARGE_LOAD_OHMS;  // about 3.1 W
+// Current sensor INA260 (0x40, built-in shunt), high side: Vin+ = 12 V, Vin- = the 47 ohm load.
+// Optional: without it the values are estimated from the load (12 V / 47 ohm = 255 mA, 3.06 W).
+constexpr float EST_VOLTS = 12.0f, LOAD_OHMS = 47.0f;
+constexpr uint32_t INA_READ_MS = 200;
+constexpr uint32_t INA_RETRY_MS = 5000;  // missing: look for it again this often
 
 static MFRC522 rfid(RFID_SS, RFID_RST);
+static Adafruit_INA260 ina;
+static bool inaOk = false;
+static uint32_t inaReadMs = 0, inaRetryMs = 0;
+static float milliamps = 0, volts = 0, watts = 0;
 static float energyWh = 0;
 
 // The session state. REFUSED is never stored here: a refused card only blinks red for 3 s on top
@@ -65,7 +73,7 @@ static void startCharging() {
   batteryPct = 0;
   energyWh = 0;
   loadOn(true);
-  setState(ChargeState::CHARGING, "allowed card");
+  setState(ChargeState::CHARGING, "tag tapped");
 }
 
 static void endSession(ChargeState next, const char *why) {
@@ -76,8 +84,12 @@ static void endSession(ChargeState next, const char *why) {
   setState(next, why);
 }
 
-void chargeStop(const char *why) {
+bool chargeStop(const char *why) {
+  const bool was = state == ChargeState::CHARGING || state == ChargeState::FULL;
   if (state == ChargeState::CHARGING) endSession(carPresent() ? ChargeState::IDLE : ChargeState::NO_CAR, why);
+  else if (state == ChargeState::FULL) setState(ChargeState::IDLE, why);
+  batteryPct = 0;  // stop = reset, like tapping the tag again
+  return was;
 }
 
 // ---------- Card reader ----------
@@ -100,6 +112,47 @@ static void readerHealth() {
   }
 }
 
+// ---------- INA260: real voltage, current, power; energy added up while charging ----------
+// Estimated readings, used whenever the INA260 is not answering.
+static void estimate(uint32_t dt) {
+  const bool loadIsOn = state == ChargeState::CHARGING;
+  volts = EST_VOLTS;
+  milliamps = loadIsOn ? EST_VOLTS / LOAD_OHMS * 1000.0f : 0;
+  watts = loadIsOn ? EST_VOLTS * EST_VOLTS / LOAD_OHMS : 0;
+  if (loadIsOn) energyWh += watts * dt / 3600000.0f;
+}
+
+static void inaLoop() {
+  const uint32_t now = millis();
+  if (!inaOk && now - inaReadMs >= INA_READ_MS) {
+    estimate(now - inaReadMs);
+    inaReadMs = now;
+  }
+  if (!inaOk) {
+    if (now - inaRetryMs < INA_RETRY_MS) return;
+    inaRetryMs = now;
+    Wire.beginTransmission(ADDR_INA219);  // same address 0x40
+    if (Wire.endTransmission() == 0 && ina.begin(ADDR_INA219, &Wire)) {
+      inaOk = true;
+      Serial.println("[charge] INA260 found at 0x40");
+    }
+    return;
+  }
+  if (now - inaReadMs < INA_READ_MS) return;
+  const uint32_t dt = now - inaReadMs;
+  inaReadMs = now;
+  Wire.beginTransmission(ADDR_INA219);
+  if (Wire.endTransmission() != 0) {
+    inaOk = false;
+    Serial.println("[charge] INA260 lost: values are estimated again");
+    return;
+  }
+  milliamps = ina.readCurrent();     // mA (positive: Vin+ -> Vin-)
+  volts = ina.readBusVoltage() / 1000.0f;  // VBus is tied to Vin+ = the 12 V supply
+  watts = ina.readPower() / 1000.0f;
+  if (state == ChargeState::CHARGING) energyWh += watts * dt / 3600000.0f;
+}
+
 static void cardLoop() {
   readerHealth();
   if (millis() - cardPollMs < CARD_POLL_MS) return;
@@ -108,8 +161,7 @@ static void cardLoop() {
   const byte *uid = rfid.uid.uidByte;
   const byte len = rfid.uid.size;
   Serial.printf("[charge] card %02X %02X %02X %02X\n", uid[0], uid[1], uid[2], uid[3]);
-  const bool allowed = sameUid(uid, len, CARD_ALLOWED);
-  const bool refusedCard = sameUid(uid, len, CARD_REFUSED);
+  const bool allowed = sameUid(uid, len, TAG_ALLOWED);
   rfid.PICC_HaltA();
 
   // The same card read again within 2 s is one tap that bounced (it would start and stop at once).
@@ -123,10 +175,16 @@ static void cardLoop() {
   if (len == 4) memcpy(lastUid, uid, 4);
   lastTapMs = millis();
 
-  if (!allowed) return refuse(refusedCard ? "refused card" : "unknown card");
-  if (state == ChargeState::CHARGING) return endSession(ChargeState::IDLE, "card again");
-  if (state == ChargeState::IDLE || state == ChargeState::FULL) return startCharging();
-  refuse("no car");  // allowed card, but no car in front of the charger
+  if (!allowed) return refuse("unknown card");
+  // Tag: tap = start, tap again = stop and reset the battery to 0 for the next demo.
+  if (state == ChargeState::CHARGING || state == ChargeState::FULL) {
+    if (state == ChargeState::CHARGING) endSession(ChargeState::IDLE, "stopped by tag");
+    else setState(ChargeState::IDLE, "reset by tag");
+    batteryPct = 0;
+    return;
+  }
+  if (state == ChargeState::IDLE) return startCharging();
+  refuse("no car");  // the tag, but no car in front of the charger
 }
 
 // ---------- Main ----------
@@ -138,10 +196,12 @@ void chargeBegin() {
   rfid.PCD_Init();
   const byte v = rfid.PCD_ReadRegister(MFRC522::VersionReg);
   Serial.printf("[charge] card reader version 0x%02X%s\n", v, (v == 0x00 || v == 0xFF) ? " (NOT answering)" : "");
-  Serial.printf("[charge] no current sensor: power estimated %.2f W (12 V / 47 ohm)\n", EST_W);
+  Wire.begin(I2C_SDA, I2C_SCL);
+  inaRetryMs = millis() - INA_RETRY_MS;  // look for the INA260 right away
 }
 
 void chargeLoop() {
+  inaLoop();
   cardLoop();
   const uint32_t now = millis();
   const bool car = carPresent();
@@ -157,7 +217,6 @@ void chargeLoop() {
       break;
     case ChargeState::CHARGING:
       batteryPct = min(100.0f, (now - sessionStart) * 100.0f / FILL_MS);
-      energyWh = EST_W * (now - sessionStart) / 3600000.0f;  // estimated: power x time
       if (!car) endSession(ChargeState::NO_CAR, "car left");
       else if (batteryPct >= 100.0f) endSession(ChargeState::FULL, "battery full");
       else if (now - sessionStart >= MAX_SESSION_MS) endSession(ChargeState::IDLE, "120 s limit");
@@ -183,8 +242,16 @@ void chargeLoop() {
 ChargeState chargeState() { return blinking ? ChargeState::REFUSED : state; }
 const char *chargeStateName() { return nameOf(chargeState()); }
 const char *chargeReason() { return reason; }
-float chargePowerW() { return state == ChargeState::CHARGING ? EST_W : 0; }  // estimated
+bool chargeSensorOk() { return inaOk; }
+float chargeCurrentMa() { return milliamps; }
+float chargeBusV() { return volts; }
+float chargePowerW() { return watts; }
 float chargeEnergyWh() { return energyWh; }
+uint32_t chargeEtaS() {
+  if (state != ChargeState::CHARGING) return 0;
+  const uint32_t done = millis() - sessionStart;
+  return done >= FILL_MS ? 0 : (FILL_MS - done + 999) / 1000;
+}
 float chargeBatteryPct() { return batteryPct; }
 uint32_t chargeSessionS() {
   return (state == ChargeState::CHARGING ? millis() - sessionStart : sessionMs) / 1000;
