@@ -1,4 +1,4 @@
-// Smart garage pin map: ESP32-S3-DevKitC-1 clone (N16R8), 3.3 V logic.
+// Smart garage pin map: ESP32-S3-DevKitC-1 (N16R8), 3.3 V logic.
 // Every GPIO the project uses is defined here and nowhere else.
 #pragma once
 #include <stdint.h>
