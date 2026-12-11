@@ -4,6 +4,8 @@ A scale-model smart garage: a motorised door with safety sensors, automatic ligh
 
 Built with PlatformIO, the Arduino framework, and C/C++ on an ESP32-S3-DevKitC-1 (N16R8).
 
+**Demo video:** coming soon.
+
 | Phone web app (served by the ESP32) | PIN lock screen |
 |---|---|
 | ![Dashboard](docs/web-dashboard.png) | ![Login](docs/web-login.png) |
