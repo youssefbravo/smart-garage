@@ -3,12 +3,11 @@
 #pragma once
 #include <stdint.h>
 
-// ---------- I2C bus: screen and current sensor share these two wires ----------
+// ---------- I2C bus: the screen ----------
 constexpr uint8_t I2C_SDA = 8;             // I2C data
 constexpr uint8_t I2C_SCL = 9;             // I2C clock
 constexpr uint8_t ADDR_SCREEN = 0x3C;      // SSD1306 128x64 screen
-constexpr uint8_t ADDR_INA219 = 0x40;      // INA219 current sensor (A0 and A1 open)
-constexpr float INA219_SHUNT_OHMS = 0.1f;  // INA219 shunt resistor
+// No current sensor is fitted: charging power is estimated from the load (12 V / 47 ohm).
 
 // ---------- Buttons: to GND, INPUT_PULLUP, pressed = LOW ----------
 constexpr uint8_t BTN_1 = 4;  // button 1
@@ -51,11 +50,11 @@ constexpr uint8_t RFID_RST = 14;   // reader reset
 
 // ---------- 12 V MOSFET switches (IRLB4132, low side, 330 ohm gate + 10k pull-down, HIGH = on) ----------
 constexpr uint8_t LED_STRIP = 39;          // 12 V LED strip
-constexpr uint8_t CHARGE_LOAD = 2;         // 47 ohm 10 W load, its current measured by the INA219
+constexpr uint8_t CHARGE_LOAD = 2;         // 47 ohm 10 W load standing in for the car (~255 mA at 12 V)
 constexpr float CHARGE_LOAD_OHMS = 47.0f;  // value of that load resistor
 
 // ---------- Never use ----------
 // 0, 3, 45, 46 = boot strapping pins    19, 20 = USB D-/D+
-// (no light sensor: the auto light works from the door state, the car sensor and the time of day)
 // 35, 36, 37 = octal PSRAM              38 = onboard RGB LED on many boards
 // 43, 44 = UART0 TX/RX (the serial port you read the board through)
+// (no light sensor: the AUTO light follows the car sensor, see lib/control/light_logic.h)

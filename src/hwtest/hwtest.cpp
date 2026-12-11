@@ -7,7 +7,7 @@
 // Steps, in the order the board was wired:
 //   1  boot check: outputs LOW, idle state of every input
 //   2  screen + buttons
-//   3  I2C scan + light sensor (lux) + current sensor (bus voltage)
+//   3  I2C scan (+ an optional INA219 current sensor, not fitted in the final build)
 //   4  distance sensors: hand at 10 cm, then at 30 cm
 //   5  end switches + light beam
 //   6  card reader (card + key tag) + RGB light
@@ -35,6 +35,10 @@
 #include <Adafruit_INA219.h>
 #include <MFRC522.h>
 #include "pins.h"
+
+// Optional INA219 current sensor used during bring-up only (not fitted in the final build;
+// the main firmware estimates charging power). Its checks report "no answer" and move on.
+constexpr uint8_t ADDR_INA219 = 0x40;
 
 // ---------- Safety limits ----------
 constexpr uint32_t MOTOR_MAX_PULSE_MS = 300;       // never run the motor longer than this per pulse
