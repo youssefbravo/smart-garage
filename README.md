@@ -131,7 +131,14 @@ Bugs the tests and logs caught along the way: the beam read "clear" while blocke
 - [Bill of materials](hardware/BOM.md): every part, what it does, how it connects, and its pins
 - [Wiring list](hardware/fritzing/WIRING.md): every connection, wire colour, and which Fritzing part to use
 - [Wiring diagram (Fritzing)](hardware/fritzing/)
+- [Schematic (KiCad)](hardware/kicad/)
 - [Photos](hardware/photos/)
+
+## Schematic
+
+[![Smart garage schematic](hardware/kicad/smart-garage.svg)](hardware/kicad/smart-garage.pdf)
+
+The whole model as a KiCad 10 schematic, drawn from my [wiring list](hardware/fritzing/WIRING.md) and `include/pins.h`: [PDF](hardware/kicad/smart-garage.pdf), [KiCad project](hardware/kicad/). KiCad's electrical rules check (ERC) passes with 0 errors and 0 warnings.
 
 ## Pin map
 
@@ -172,7 +179,7 @@ src/             Arduino glue: pins, motor driver, screen, web server
 src/hwtest/      bring-up tool: separate one-file test firmware (pio run -e hwtest)
 test/            Unity unit tests (pio test -e native)
 tools/           hardware-in-the-loop test
-hardware/        bill of materials, wiring diagram, photos
+hardware/        bill of materials, wiring diagram, schematic, photos
 docs/            screenshots
 ```
 
@@ -207,4 +214,5 @@ How I used AI, honestly:
 
 - **Claude (chat)** helped me plan the build and debug the hardware.
 - **Claude Code** wrote most of the firmware from my step-by-step specs and helped me debug it, while I tested every feature on the real board and said what to change.
+- **Claude Code** also drew the KiCad schematic from my wiring list and pin map.
 - I'm going through the code now so I can explain all of it.
