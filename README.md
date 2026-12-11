@@ -178,8 +178,6 @@ docs/            screenshots
 
 ## What I learned
 
-> **DRAFT: Youssef checks.** Levels: solid / good / getting there / basic.
-
 | Skill | Level | In my words |
 |---|---|---|
 | Building the wooden model | good | I built the garage and the door so the motor, end switches and sensors line up with where things really move. |
@@ -188,11 +186,11 @@ docs/            screenshots
 | Debugging with a multimeter | solid | Volts on every rail and beeping each wire through, before I blame the code. |
 | Power domains (12 V vs 5 V vs 3.3 V) | good | 12 V for the motor, strip and load, 5 V for the ultrasonic sensors and laser, 3.3 V for the ESP32, all on one shared ground. |
 | MOSFET low-side switching | good | The MOSFET sits between the load and ground; a gate resistor and a pull-down keep it off at boot. |
-| Level shifting | getting there | The HC-SR04 answers with 5 V, so its ECHO goes through a level converter before it reaches a 3.3 V pin. |
-| I2C / SPI / PWM / ADC basics | getting there | I2C for the screen, SPI for the RFID reader, PWM for the motor speed, the ADC for the laser beam. |
-| State machines in C | getting there | The door is a state machine: each state only reacts to the events that make sense in it. |
-| Unit testing | basic | With the logic in plain C, I can test it on my PC before I flash anything. |
-| Git + CI | basic | One commit per step, and GitHub builds and tests every push. |
+| Level shifting | good | The HC-SR04 answers with 5 V, so its ECHO goes through a level converter before it reaches a 3.3 V pin. |
+| I2C / SPI / PWM / ADC basics | good | I2C for the screen, SPI for the RFID reader, PWM for the motor speed, the ADC for the laser beam. |
+| State machines in C | good | The door is a state machine: each state only reacts to the events that make sense in it. |
+| Unit testing | good | With the logic in plain C, I can test it on my PC before I flash anything. |
+| Git + CI | good | One commit per step, and GitHub builds and tests every push. |
 
 ### Things that went wrong
 
