@@ -93,6 +93,7 @@ Channel B (BIN1, BIN2, PWMB, BO1, BO2) is not used.
 
 The ECHO pins send 5 V, so they go through the level converter. TRIG goes straight to the GPIO.
 The converter has 2 channels: the car sensor is on channel 1, the outside sensor on channel 2 (the second pins).
+Both ECHO wires use the RX pins of their channel (RXI on the 5 V side, RXO on the 3.3 V side); the TX pins are not used.
 
 | From | To | Colour | Note |
 |---|---|---|---|
@@ -102,13 +103,13 @@ The converter has 2 channels: the car sensor is on channel 1, the outside sensor
 | Car sensor VCC | 5 V | orange | inside, faces the parked car |
 | Car sensor GND | GND | black | |
 | Car sensor TRIG | GPIO 17 | purple | |
-| Car sensor ECHO | level converter HV1 | purple | |
-| Level converter LV1 | GPIO 18 | purple | |
+| Car sensor ECHO | level converter RXI1 (HV side) | purple | |
+| Level converter RXO1 (LV side) | GPIO 18 | purple | |
 | Outside sensor VCC | 5 V | orange | watches where the door swings |
 | Outside sensor GND | GND | black | |
 | Outside sensor TRIG | GPIO 15 | purple | |
-| Outside sensor ECHO | level converter HV2 | purple | |
-| Level converter LV2 | GPIO 16 | purple | |
+| Outside sensor ECHO | level converter RXI2 (HV side) | purple | |
+| Level converter RXO2 (LV side) | GPIO 16 | purple | |
 
 ## RFID reader: RC522 (SPI, 3.3 V only)
 
