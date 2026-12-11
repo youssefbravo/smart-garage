@@ -2,35 +2,35 @@
 
 [![CI](https://github.com/youssefbravo/SMART-GARAGE/actions/workflows/ci.yml/badge.svg)](https://github.com/youssefbravo/SMART-GARAGE/actions/workflows/ci.yml)
 
-A scale-model smart garage: a motorised door with safety sensors, automatic lighting, and an EV charging point with RFID access. You control it with physical buttons, an OLED screen, and a PIN-protected phone web app served by the board itself.
+This is my smart garage: a small wooden model with a motorised door, safety sensors, a light that turns on when a car drives in, and an EV charging point you unlock with an RFID tag. I control it with two buttons, a small OLED screen, and a web page on my phone. The board serves that page itself, behind a PIN.
 
-Built with PlatformIO, the Arduino framework, and C/C++ on an ESP32-S3-DevKitC-1 (N16R8).
+I wrote it in C/C++ with PlatformIO and the Arduino framework, on an ESP32-S3-DevKitC-1 (N16R8).
 
 <!-- TODO: hero image, e.g. ![Smart Garage](hardware/photos/overview.jpg) -->
 **Hero image:** TODO
 
 **Demo video:** coming soon.
 
-| Phone web app (served by the ESP32) | PIN lock screen |
+| My phone web app (served by the ESP32) | PIN lock screen |
 |---|---|
 | ![Dashboard](docs/web-dashboard.png) | ![Login](docs/web-login.png) |
 
-## Features
+## What it does
 
-| Feature | What it does |
+| Part | What it does |
 |---|---|
-| **Door** | DC motor through a TB6612 driver, with an end switch at each end. A pure-C state machine handles BTN_1 (open/close/stop), homing at boot, a timeout fault, and resetting a fault by holding BTN_2. |
-| **Door safety** | A laser beam across the doorway: the door won't close while the beam is broken, and reverses if the beam is broken while closing. An ultrasonic sensor watches the swing zone: the door won't open with something within 25 cm. |
-| **E1 automatic light** | A 12 V LED strip turns on when a car is detected (ultrasonic, within 0.4 s) and off 10 s after it leaves. Manual ON/OFF overrides it. |
-| **M13 EV charging** | Car present + RFID key tag → the charging MOSFET switches on (a 47 Ω load stands in for the car). A simulated battery fills in 60 s. Tap again to stop and reset. The RGB status light shows yellow (ready), green (charging), blue (full), or blinking red (refused). |
-| **Screen** | A 128×64 OLED with four short pages (door, light, charging, Wi-Fi). BTN_2 moves to the next page. |
-| **Web app** | The board runs its own Wi-Fi access point and serves a single-page app. The app shows the door, light and battery animated live, pops up feedback for every command, and buzzes the phone on a tap. |
+| **Door** | A DC motor through a TB6612 driver, with an end switch at each end. A state machine in plain C handles BTN_1 (open / close / stop), finds where the door is at boot (homing), stops with a fault if the door takes too long, and clears the fault when you hold BTN_2. |
+| **Door safety** | A laser shines across the doorway onto a light sensor. The door won't close while the beam is broken, and if the beam breaks while it's closing, it opens again. An ultrasonic sensor outside watches where the door swings: it won't open if something is closer than 25 cm. |
+| **E1 automatic light** | A 12 V LED strip turns on when the inside ultrasonic sensor sees a car (within 0.4 s) and off 10 s after it leaves. I can also switch it on or off by hand. |
+| **M13 EV charging** | With a car parked, tap the RFID key tag and the charging MOSFET switches on (a 47 Ω resistor stands in for the car). A pretend battery fills up in 60 s. Tap again to stop and reset. The RGB light shows yellow (ready), green (charging), blue (full) or blinking red (refused). |
+| **Screen** | A 128×64 OLED with four short pages: door, light, charging, Wi-Fi. BTN_2 goes to the next page. |
+| **Web app** | The board makes its own Wi-Fi network and serves one web page. It shows the door, light and battery moving live, pops up a message for every command, and makes the phone buzz when you tap. |
 
 **No current sensor, by design:** the charge load is a fixed 47 Ω resistor, so current and power are known (12 V / 47 Ω = 255 mA, 3.1 W) and were checked with a multimeter; a live sensor isn't needed. Measured across the 47 Ω: **TODO V**.
 
-## Architecture
+## How the code is split up
 
-The **decisions** are plain, portable C in `lib/`, with no Arduino calls, so they run and are tested on a PC. The **Arduino layer** in `src/` only reads pins, drives outputs, and logs.
+All the **decisions** are plain C in `lib/`, with no Arduino calls, so I can run and test them on my PC. The **Arduino part** in `src/` only reads pins, drives outputs and prints logs.
 
 ```mermaid
 flowchart LR
@@ -56,7 +56,7 @@ flowchart LR
   screen --> OLED
 ```
 
-Everything runs from `loop()` without blocking delays. The motor runs through its own small non-blocking state machine (brake 100 ms, then pause 300 ms before reversing), and the ultrasonic echoes are timed by interrupts.
+Nothing in `loop()` sits waiting in a `delay()`. The motor has its own small state machine (brake for 100 ms, then wait 300 ms before changing direction), and interrupts time the ultrasonic echoes.
 
 ### Door state machine (`lib/door`)
 
@@ -78,56 +78,58 @@ stateDiagram-v2
   FAULT --> UNKNOWN: hold BTN_2 for 2 s
 ```
 
-## Safety design
+## Safety
 
-| Hazard | Measure |
+| What could go wrong | What I did about it |
 |---|---|
-| Outputs in an unknown state at power-up | `allOutputsSafe()` drives the motor, strip, charge load and RGB LOW before anything else runs. |
-| Motor overruns an end switch | A hard interlock: the motor stops in the same loop the target switch reads pressed, before the debounced event even reaches the state machine. |
-| Door closes on something in the doorway | Laser beam: the door refuses to close, and reverses if the beam is broken mid-close. |
-| Door swings into something outside | Ultrasonic swing-zone check: the door refuses to open within 25 cm (with 2 cm of hysteresis so it doesn't flicker). |
-| **A broken sensor reports "all clear"** | **Fail-safe:** a beam stuck at full scale, or an outside sensor with no echo for 1 s, counts as **blocked**. This is also checked at boot, so homing never runs blind. |
-| LED strip light swamps the beam sensor | The beam learns its normal "clear" level, and a drop below 60 % of it counts as blocked. A fixed threshold missed blocks with the strip on (2040 → 820 mV, versus 1650 → 70 mV with it off). |
-| Door motor jams, or a switch breaks | Travel timeout (3× the measured travel time) leads to FAULT, which needs a deliberate 2 s reset. Both switches pressed at once also leads to FAULT. |
-| Charging load left on | The load pin follows the state machine every loop, sessions are limited to 120 s, and the car leaving stops the session. |
-| Firmware hangs | A 3 s task watchdog restarts the board (outputs safe again at boot), and the reason for the last reset is logged. |
-| 3.3 V dip resets the RFID reader | The reader is checked every 5 s and set up again if its antenna was switched off. |
+| Outputs in a random state at power-up | `allOutputsSafe()` sets the motor, strip, charge load and RGB LOW before anything else runs. |
+| The motor runs past an end switch | The motor stops in the same loop that the switch reads pressed, before the state machine even hears about it. |
+| The door closes on something in the doorway | Laser beam: the door won't close, and opens again if the beam breaks while it's closing. |
+| The door swings into something outside | Ultrasonic check: the door won't open with something within 25 cm. It only counts as clear again from 27 cm (2 cm of hysteresis), so it doesn't flicker. |
+| **A broken sensor says "all clear"** | **Fail-safe:** a beam stuck at full scale, or an outside sensor with no echo for 1 s, counts as **blocked**. This is checked at boot too, so homing never runs blind. |
+| The LED strip's light fools the beam sensor | The beam learns its normal "clear" level and counts anything below 60 % of it as blocked. A fixed threshold missed blocks with the strip on (2040 → 820 mV, compared with 1650 → 70 mV with it off). |
+| The motor jams, or a switch breaks | If the door takes more than 3× its measured travel time, it goes to FAULT, and you have to hold BTN_2 for 2 s to reset it. Both switches pressed at once is a FAULT too. |
+| The charging load is left on | The load pin follows the state machine every loop, a session stops after 120 s at most, and it stops when the car leaves. |
+| The firmware hangs | A 3 s watchdog restarts the board (the outputs go safe again at boot), and it prints why the last reset happened. |
+| A 3.3 V dip resets the RFID reader | The board checks the reader every 5 s and sets it up again if its antenna got switched off. |
 
 ## Security
 
-| Threat | Measure |
+| Risk | What I did about it |
 |---|---|
-| Anyone nearby controls the door | A WPA2 access point (max 2 phones), and every API call needs a session token from a **PIN login**. |
-| PIN guessing | 5 wrong PINs in a row lock the login for 60 s. PIN and token are compared in constant time. |
-| Stolen or old session | 128-bit token from the hardware RNG. A new login replaces the old token, and it expires after 30 min idle. LOCK button to log out. |
-| Door moved by a link or page preload | Commands are **POST only**. |
+| Anyone nearby controls the door | The board's Wi-Fi uses WPA2 and lets in 2 phones at most, and every API call needs a session token that you only get with the **PIN**. |
+| Someone guesses the PIN | After 5 wrong PINs in a row, login is locked for 60 s. The PIN and token are compared in constant time. |
+| A stolen or old session | The 128-bit token comes from the chip's hardware random number generator. A new login replaces the old token, and it runs out after 30 min without use. The LOCK button logs you out. |
+| A link or a page preload moves the door | Commands are **POST only**. |
 | Clickjacking and caching | `X-Frame-Options: DENY`, `Cache-Control: no-store`, `nosniff`, `no-referrer`. |
-| Reaching it from the internet | Not possible: there is no home Wi-Fi or internet connection, only the board's own network. |
-| Secrets in git | Wi-Fi password, PIN and tag ID are in `include/secrets.h`, which is gitignored; `secrets.example.h` is the template. |
+| Someone on the internet | They can't reach it: there's no home Wi-Fi or internet, only the board's own network. |
+| Secrets in git | The Wi-Fi password, PIN and tag ID live in `include/secrets.h`, which git ignores; `secrets.example.h` is the template. |
 
-**Known limits** (honest notes for a demo build): the page is plain HTTP on a WPA2 network with no TLS. RFID UIDs can be cloned, so the tag is a convenience lock, not strong authentication.
+**Known limits** (it's a demo build, so to be honest): the page is plain HTTP on a WPA2 network, with no TLS. RFID tag IDs can be copied, so the tag is a convenience lock, not strong security.
 
-## Testing and validation
+## Testing
 
 | Level | How | Result |
 |---|---|---|
-| Unit tests | `pio test -e native`: Unity, runs the `lib/` logic on the PC | **74 tests, all pass**. Door FSM 27, sensors 23, light/charging/login 24. |
-| Compiler | `-Wall -Wextra -Werror` on our code (and on `lib/` in the native build) | 0 warnings |
-| Static analysis | `pio check` (cppcheck: warning, style, performance, portability) | 0 findings in our code |
-| Hardware-in-the-loop | `python tools/hil_test.py COM5` talks to the real board over serial, checks its log, and guides the hand steps. The motor moves only after you type `y`. Writes `tools/test-report.md`. | See the report |
-| Hardware bring-up | `pio run -e hwtest`: a separate firmware that checks every part and wire one at a time | Used for wiring checks |
+| Unit tests | `pio test -e native`: Unity runs the `lib/` logic on my PC | **74 tests, all pass**: door state machine 27, sensors 23, light/charging/login 24. |
+| Compiler | `-Wall -Wextra -Werror` on my code (and on `lib/` in the PC build) | 0 warnings |
+| Static analysis | `pio check` (cppcheck: warning, style, performance, portability) | 0 findings in my code |
+| Hardware-in-the-loop | `python tools/hil_test.py COM5` talks to the real board over serial, checks its log, and tells me what to do with my hands. The motor only moves after I type `y`. It writes `tools/test-report.md`. | See the report |
+| Hardware bring-up | `pio run -e hwtest`: a separate firmware that checks every part and wire, one at a time | Used for wiring checks |
+
+GitHub Actions runs the unit tests, the firmware build and cppcheck on every push (that's the badge at the top).
 
 ### Bring-up tool: `src/hwtest/hwtest.cpp`
 
-This is a **separate firmware for bringing up the hardware**, not part of the product. `build_src_filter` keeps it out of the main build; you flash it with `pio run -e hwtest -t upload`. It walks through every part in wiring order (boot levels, screen, buttons, I2C, distance sensors, switches, beam, RFID, RGB, then the motor and 12 V loads after you confirm), and for each failure it names the wire to check.
+This is a **separate firmware I used to bring up the hardware**; it isn't part of the garage itself. `build_src_filter` keeps it out of the main build, and you flash it with `pio run -e hwtest -t upload`. It goes through every part in the order I wired them (boot levels, screen, buttons, I2C, distance sensors, switches, beam, RFID, RGB, then the motor and 12 V loads once you say the adapter is in), and when something fails it tells you which wire to check.
 
-It is **one file on purpose**. It shares only `pins.h` with the main firmware and none of its modules, so it still works when the main firmware or a library is broken. That is exactly when you need it, and it means you can read it top to bottom next to the breadboard.
+It's **one file on purpose**. It shares only `pins.h` with the main firmware and none of its modules, so it still works when the main firmware or a library is broken, which is exactly when you need it. It also means I can read it top to bottom next to the breadboard.
 
-Bugs the tests and logs caught during development include: a beam that read "clear" when blocked under the LED strip, a closed door detected as a car (17 cm), a double RFID read that started and stopped a session within 0.7 s, an RC522 reader silenced by a 3.3 V dip, and a door timeout that was shorter than real travel.
+Bugs the tests and logs caught along the way: the beam read "clear" while blocked under the LED strip, a closed door was seen as a car (17 cm), a double RFID read started and stopped a session within 0.7 s, a 3.3 V dip silenced the RC522 reader, and the door timeout was shorter than the real travel time.
 
 ## Hardware
 
-- [Bill of materials](hardware/BOM.md): every part, its role, interface and pins
+- [Bill of materials](hardware/BOM.md): every part, what it does, how it connects, and its pins
 - [Wiring diagram (Fritzing)](hardware/fritzing/)
 - [Photos](hardware/photos/)
 
@@ -156,7 +158,7 @@ pio check                                          # static analysis
 python tools/hil_test.py COM5                      # hardware-in-the-loop test
 ```
 
-Join the Wi-Fi **SmartGarage**, open **http://192.168.4.1**, and enter the PIN.
+Then join the Wi-Fi **SmartGarage**, open **http://192.168.4.1** and type the PIN.
 
 Serial commands (115200 baud): `o`/`c`/`s` door, `a`/`n`/`f` light, `x` stop charging, `?` status, `i` I2C scan, `b` beam stream, `r`/`p` RGB checks.
 
