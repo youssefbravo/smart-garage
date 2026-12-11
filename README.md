@@ -1,10 +1,12 @@
 # Smart Garage: ESP32-S3 firmware
 
-[![CI](https://github.com/youssefbravo/SMART-GARAGE/actions/workflows/ci.yml/badge.svg)](https://github.com/youssefbravo/SMART-GARAGE/actions/workflows/ci.yml)
+[![CI](https://github.com/youssefbravo/smart-garage/actions/workflows/ci.yml/badge.svg)](https://github.com/youssefbravo/smart-garage/actions/workflows/ci.yml)
 
 This is my smart garage: a small wooden model with a motorised door, safety sensors, a light that turns on when a car drives in, and an EV charging point you unlock with an RFID tag. I control it with two buttons, a small OLED screen, and a web page on my phone. The board serves that page itself, behind a PIN.
 
 I wrote it in C/C++ with PlatformIO and the Arduino framework, on an ESP32-S3-DevKitC-1 (N16R8).
+
+Early prototype of the door logic: [door-fsm](https://github.com/youssefbravo/door-fsm).
 
 <!-- TODO: hero image, e.g. ![Smart Garage](hardware/photos/overview.jpg) -->
 **Hero image:** TODO
