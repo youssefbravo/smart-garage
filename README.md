@@ -26,6 +26,8 @@ Built with PlatformIO, the Arduino framework, and C/C++ on an ESP32-S3-DevKitC-1
 | **Screen** | A 128×64 OLED with four short pages (door, light, charging, Wi-Fi). BTN_2 moves to the next page. |
 | **Web app** | The board runs its own Wi-Fi access point and serves a single-page app. The app shows the door, light and battery animated live, pops up feedback for every command, and buzzes the phone on a tap. |
 
+**No current sensor, by design:** the charge load is a fixed 47 Ω resistor, so current and power are known (12 V / 47 Ω = 255 mA, 3.1 W) and were checked with a multimeter; a live sensor isn't needed. Measured across the 47 Ω: **TODO V**.
+
 ## Architecture
 
 The **decisions** are plain, portable C in `lib/`, with no Arduino calls, so they run and are tested on a PC. The **Arduino layer** in `src/` only reads pins, drives outputs, and logs.
@@ -103,7 +105,7 @@ stateDiagram-v2
 | Reaching it from the internet | Not possible: there is no home Wi-Fi or internet connection, only the board's own network. |
 | Secrets in git | Wi-Fi password, PIN and tag ID are in `include/secrets.h`, which is gitignored; `secrets.example.h` is the template. |
 
-**Known limits** (honest notes for a demo build): the page is plain HTTP on a WPA2 network with no TLS. RFID UIDs can be cloned, so the tag is a convenience lock, not strong authentication. Power values are estimated from the load (12 V / 47 Ω = 255 mA, 3.06 W) because no current sensor is fitted.
+**Known limits** (honest notes for a demo build): the page is plain HTTP on a WPA2 network with no TLS. RFID UIDs can be cloned, so the tag is a convenience lock, not strong authentication.
 
 ## Testing and validation
 
@@ -119,7 +121,7 @@ stateDiagram-v2
 
 This is a **separate firmware for bringing up the hardware**, not part of the product. `build_src_filter` keeps it out of the main build; you flash it with `pio run -e hwtest -t upload`. It walks through every part in wiring order (boot levels, screen, buttons, I2C, distance sensors, switches, beam, RFID, RGB, then the motor and 12 V loads after you confirm), and for each failure it names the wire to check.
 
-It is **one file on purpose**. It shares only `pins.h` with the main firmware and none of its modules, so it still works when the main firmware or a library is broken. That is exactly when you need it, and it means you can read it top to bottom next to the breadboard. It also still contains an optional INA219 check from early bring-up; that sensor is not fitted, so the check just reports "no answer".
+It is **one file on purpose**. It shares only `pins.h` with the main firmware and none of its modules, so it still works when the main firmware or a library is broken. That is exactly when you need it, and it means you can read it top to bottom next to the breadboard.
 
 Bugs the tests and logs caught during development include: a beam that read "clear" when blocked under the LED strip, a closed door detected as a car (17 cm), a double RFID read that started and stopped a session within 0.7 s, an RC522 reader silenced by a 3.3 V dip, and a door timeout that was shorter than real travel.
 

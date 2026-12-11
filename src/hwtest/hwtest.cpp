@@ -7,7 +7,7 @@
 // Steps, in the order the board was wired:
 //   1  boot check: outputs LOW, idle state of every input
 //   2  screen + buttons
-//   3  I2C scan (+ an optional INA219 current sensor, not fitted in the final build)
+//   3  I2C scan (screen)
 //   4  distance sensors: hand at 10 cm, then at 30 cm
 //   5  end switches + light beam
 //   6  card reader (card + key tag) + RGB light
@@ -32,13 +32,8 @@
 #include <Preferences.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
-#include <Adafruit_INA219.h>
 #include <MFRC522.h>
 #include "pins.h"
-
-// Optional INA219 current sensor used during bring-up only (not fitted in the final build;
-// the main firmware estimates charging power). Its checks report "no answer" and move on.
-constexpr uint8_t ADDR_INA219 = 0x40;
 
 // ---------- Safety limits ----------
 constexpr uint32_t MOTOR_MAX_PULSE_MS = 300;       // never run the motor longer than this per pulse
@@ -60,11 +55,10 @@ constexpr uint32_t BEAM_MAX_MV = 3000;  // close to 3.3 V means the 330 ohm to G
 
 // ---------- Parts ----------
 Adafruit_SSD1306 display(128, 64, &Wire, -1);  // -1 = no reset pin wired
-Adafruit_INA219 ina219(ADDR_INA219);
 MFRC522 rfid(RFID_SS, RFID_RST);
 Preferences prefs;
 
-bool screenOk = false, inaOk = false, spiStarted = false;
+bool screenOk = false, spiStarted = false;
 bool pwmAttached = false;
 bool twelveVoltConfirmed = false;  // you said ok: the 12 V adapter is in
 bool twelveVoltDeclined = false;   // you chose to skip the 12 V tests (this command)
@@ -90,7 +84,7 @@ const char *stName(St s) {
   }
 }
 
-enum Part { P_BOOT, P_SCREEN, P_BUTTONS, P_I2C, P_LIGHT, P_INA, P_DIST_CAR, P_DIST_OUT,
+enum Part { P_BOOT, P_SCREEN, P_BUTTONS, P_I2C, P_LIGHT, P_DIST_CAR, P_DIST_OUT,
             P_SWITCHES, P_BEAM, P_RFID, P_RGB, P_MOTOR, P_STRIP, P_CHARGE, P_COUNT };
 struct Result {
   const char *name;
@@ -99,14 +93,13 @@ struct Result {
   String check;
 };
 Result results[P_COUNT] = {
-    {"Boot check", St::NotRun, "", ""},     {"Screen", St::NotRun, "", ""},
-    {"Buttons", St::NotRun, "", ""},        {"I2C scan", St::NotRun, "", ""},
-    {"(no light sensor)", St::NotRun, "", ""},   {"Current sensor", St::NotRun, "", ""},
-    {"Distance car", St::NotRun, "", ""},   {"Distance outside", St::NotRun, "", ""},
-    {"End switches", St::NotRun, "", ""},   {"Light beam", St::NotRun, "", ""},
-    {"Card reader", St::NotRun, "", ""},    {"RGB light", St::NotRun, "", ""},
-    {"Motor", St::NotRun, "", ""},          {"LED strip", St::NotRun, "", ""},
-    {"Charge load", St::NotRun, "", ""},
+    {"Boot check", St::NotRun, "", ""},         {"Screen", St::NotRun, "", ""},
+    {"Buttons", St::NotRun, "", ""},            {"I2C scan", St::NotRun, "", ""},
+    {"(no light sensor)", St::NotRun, "", ""},  {"Distance car", St::NotRun, "", ""},
+    {"Distance outside", St::NotRun, "", ""},   {"End switches", St::NotRun, "", ""},
+    {"Light beam", St::NotRun, "", ""},         {"Card reader", St::NotRun, "", ""},
+    {"RGB light", St::NotRun, "", ""},          {"Motor", St::NotRun, "", ""},
+    {"LED strip", St::NotRun, "", ""},          {"Charge load", St::NotRun, "", ""},
 };
 
 // check = which wire to look at (only printed when the part did not pass).
@@ -334,10 +327,6 @@ bool initScreen() {
     screenOk = display.begin(SSD1306_SWITCHCAPVCC, ADDR_SCREEN, true, false);
   return screenOk;
 }
-bool initIna() {
-  if (!inaOk && i2cPresent(ADDR_INA219)) inaOk = ina219.begin(&Wire);
-  return inaOk;
-}
 String i2cWires(const char *part) {
   return sfmt("%s: VCC -> 3.3 V, GND, SDA -> GPIO%u, SCL -> GPIO%u", part, I2C_SDA, I2C_SCL);
 }
@@ -449,8 +438,8 @@ void step1Boot() {
                   d == Drive::High ? "  ok (pull-ups present)" : "  !! should be held HIGH by the modules");
     if (d == Drive::Floating)
       flag(sfmt("%s has no pull-up", l.name),
-           sfmt("%s: no I2C module is powered or the GPIO%u wire is off: check 3.3 V and GND to the screen, light sensor "
-                "and INA219", l.name, l.pin));
+           sfmt("%s: the screen has no power or the GPIO%u wire is off: check the screen's 3.3 V and GND", l.name,
+                l.pin));
     else if (d != Drive::High)
       flag(sfmt("%s held LOW", l.name),
            sfmt("%s: touching GND, or a module that has no power drags it LOW: check each module's 3.3 V and GND", l.name));
@@ -540,11 +529,11 @@ void testButtons() {
 }
 
 // =====================================================================
-// STEP 3. I2C scan + current sensor (bus voltage)
+// STEP 3. I2C scan (the screen is the only I2C part)
 // =====================================================================
 void testI2C() {
-  Serial.println("  expecting 0x3C (screen), 0x40 (current sensor)");
-  bool f3c = false, f40 = false;
+  Serial.println("  expecting 0x3C (screen)");
+  bool f3c = false;
   String found, notes;
   const uint32_t t0 = millis();
   for (uint8_t a = 1; a < 127; a++) {
@@ -553,48 +542,23 @@ void testI2C() {
     if (a == ADDR_SCREEN) {
       f3c = true;
       name = "SSD1306 screen";
-    } else if (a == ADDR_INA219) {
-      f40 = true;
-      name = "INA219 current sensor";
     } else if (a == 0x3D) {
       name = "a screen at 0x3D";
       notes += "a screen answers at 0x3D: move its address jumper to 0x3C (0x78); ";
-    } else if (a >= 0x41 && a <= 0x4F) {
-      name = "an INA219 at another address";
-      notes += sfmt("an INA219 answers at 0x%02X: its A0/A1 pads are bridged: open them for 0x40; ", a);
     }
     Serial.printf("  found 0x%02X  %s\n", a, name);
     found += sfmt(" 0x%02X", a);
   }
   const uint32_t took = millis() - t0;
   String check = notes;
-  if (!f3c && !f40) {
-    check += sfmt("nothing found: check the shared SDA (GPIO%u) and SCL (GPIO%u) wires and the 3.3 V / GND rail that "
-                  "feeds the I2C modules; try swapping SDA and SCL; ", I2C_SDA, I2C_SCL);
-  } else {
-    if (!f3c) check += i2cWires("screen") + "; ";
-    if (!f40) check += i2cWires("INA219") + " (and are its header pins soldered?); ";
+  if (found.isEmpty()) {
+    check += sfmt("nothing found: check the SDA (GPIO%u) and SCL (GPIO%u) wires and the 3.3 V / GND that feed the "
+                  "screen; try swapping SDA and SCL; ", I2C_SDA, I2C_SCL);
+  } else if (!f3c) {
+    check += i2cWires("screen") + "; ";
   }
   if (took > 1000) check += "the scan was slow: SDA or SCL is held LOW; ";
-  report(P_I2C, f3c && f40 ? St::Pass : St::Fail, check, "found%s", found.isEmpty() ? " nothing" : found.c_str());
-}
-
-void testIna() {
-  if (!i2cPresent(ADDR_INA219)) {
-    inaOk = false;
-    String c = i2cWires("INA219");
-    for (uint8_t a = 0x41; a <= 0x4F; a++)
-      if (i2cPresent(a)) c = sfmt("an INA219 answers at 0x%02X: its A0/A1 pads are bridged: open them for 0x40", a);
-    report(P_INA, St::Fail, c, "no answer at 0x40");
-    return;
-  }
-  if (!initIna()) {
-    report(P_INA, St::Fail, "answers but won't start: check its 3.3 V and GND", "answers at 0x40 but would not start");
-    return;
-  }
-  const float busV = ina219.getBusVoltage_V(), shuntMv = ina219.getShuntVoltage_mV(), ma = ina219.getCurrent_mA();
-  Serial.printf("  INA219: bus %.2f V, shunt %.2f mV, current %.1f mA\n", busV, shuntMv, ma);
-  report(P_INA, St::Pass, "", "bus %.2f V, current %.1f mA (0 V is normal before the 12 V adapter is in)", busV, ma);
+  report(P_I2C, f3c ? St::Pass : St::Fail, check, "found%s", found.isEmpty() ? " nothing" : found.c_str());
 }
 
 // =====================================================================
@@ -958,21 +922,10 @@ void testRgbMap() {
 // =====================================================================
 // 12 V gate
 // =====================================================================
-void print12V() {
-  if (!initIna()) {
-    Serial.println("  (INA219 not answering: can't measure the 12 V)");
-    return;
-  }
-  const float v = ina219.getBusVoltage_V();
-  Serial.printf("  INA219 sees %.2f V on the 12 V side%s\n", v,
-                v < 9 ? "  !! expected about 12 V: adapter off, or the INA219's VIN- / GND isn't on the 12 V side" : "");
-}
-
 // Type 12v only after you said ok in chat: the 12 V adapter is in.
 void cmd12V() {
   twelveVoltConfirmed = true;
   Serial.println("  12 V adapter confirmed in: the 12 V tests may run now.");
-  print12V();
 }
 
 bool confirm12V(const char *what) {
@@ -1410,72 +1363,44 @@ void testStrip() {
 }
 
 void testCharge() {
-  if (!i2cPresent(ADDR_INA219) || !initIna()) {
-    inaOk = false;
-    report(P_CHARGE, St::Fail, "the INA219 doesn't answer (see step 3), so the load stayed off",
-           "INA219 not answering at 0x40: nothing to measure with");
-    return;
-  }
   if (!confirm12V("charge load")) {
     report(P_CHARGE, St::Skip, "", "12 V not confirmed");
     return;
   }
-  float offMa = 0, offV = 0;
-  for (int i = 0; i < 5; i++) {
-    offMa += ina219.getCurrent_mA();
-    offV += ina219.getBusVoltage_V();
-    delay(20);
-  }
-  offMa /= 5;
-  offV /= 5;
-  Serial.printf("  load OFF: %.2f V, %.1f mA\n", offV, offMa);
-  Serial.printf("DO: keep your hands off the 47 ohm resistor (it gets hot). Load ON for %lu s.\n",
+  // No current sensor: the load is a fixed 47 ohm resistor, so about 12 V across it means the
+  // current and power are known (I = V / R). A multimeter on DC volts across the resistor checks it.
+  const float expectMa = 12.0f / CHARGE_LOAD_OHMS * 1000.0f;
+  Serial.printf("DO: multimeter on DC volts across the 47 ohm resistor; keep your hands off it (it gets hot). "
+                "Load ON for %lu s.\n",
                 (unsigned long)(CHARGE_TEST_ON_MS / 1000));
-  screenLines("CHARGE LOAD ON", "Hands off the", "47 ohm resistor!");
-  float sumMa = 0, sumV = 0;
-  int n = 0;
+  screenLines("CHARGE LOAD ON", "Hands off the", "47 ohm resistor!", "Read the meter");
   const uint32_t start = millis();
   digitalWrite(CHARGE_LOAD, HIGH);
-  while (millis() - start < CHARGE_TEST_ON_MS && millis() - start < CHARGE_MAX_ON_MS) {
-    delay(100);
-    const float ma = ina219.getCurrent_mA(), v = ina219.getBusVoltage_V();
-    const uint32_t t = millis() - start;
-    if (t > 300) {  // skip the first 300 ms while things settle
-      sumMa += ma;
-      sumV += v;
-      n++;
-    }
-    Serial.printf("  %4lu ms: %.2f V, %.3f A\n", (unsigned long)t, v, ma / 1000.0f);
-  }
+  while (millis() - start < CHARGE_TEST_ON_MS && millis() - start < CHARGE_MAX_ON_MS) delay(10);
   digitalWrite(CHARGE_LOAD, LOW);
   Serial.printf("  load OFF again after %lu ms\n", (unsigned long)(millis() - start));
-  const float onMa = n ? sumMa / n : 0, onV = n ? sumV / n : 0;
-  const float supplyV = onV > 9 ? onV : 12.0f;  // if the INA219 can't see 12 V, assume 12 V
-  const float expectMa = supplyV / CHARGE_LOAD_OHMS * 1000.0f;
-  const bool inRange = fabsf(onMa) > expectMa * 0.7f && fabsf(onMa) < expectMa * 1.3f;
-  const bool offQuiet = fabsf(offMa) < 10;
+  const String on = askYesNo("Did the meter show about 12 V across the 47 ohm while the load was on?", "CHARGE LOAD:",
+                             "Meter ~12 V while", "it was on?");
+  const String off = askYesNo("Does the meter show about 0 V now that the load is off?", "CHARGE LOAD:",
+                              "Meter ~0 V now?");
+  const bool onOk = on.startsWith("y"), offOk = off.startsWith("y");
+  if (onOk && offOk) {
+    report(P_CHARGE, St::Pass, "", "~12 V across 47 ohm when GPIO%u HIGH, so ~%.0f mA and ~%.1f W", CHARGE_LOAD,
+           expectMa, 12.0f * expectMa / 1000.0f);
+    return;
+  }
   String c;
-  if (onV < 9)
-    c += sfmt("the INA219 sees only %.2f V: its VIN- must be on the 12 V side and its GND joined to the 12 V GND; ", onV);
-  if (!offQuiet)
-    c += "current flows while the load is off: MOSFET drain and source swapped, or the 47 ohm goes straight to GND; ";
-  if (inRange && onMa < 0) c += "VIN+ and VIN- are swapped: 12 V goes into VIN+, VIN- goes to the 47 ohm; ";
-  if (fabsf(onMa) < expectMa * 0.1f)
-    c += sfmt("no current when on: GPIO%u -> 330 ohm -> MOSFET gate (left leg), 47 ohm -> drain (middle), source "
-              "(right) -> GND; 12 V -> VIN+ -> VIN- -> 47 ohm; ", CHARGE_LOAD);
-  else if (!inRange)
-    c += "current is off from the expected value: check the resistor is 47 ohm and every load wire is tight; ";
-  if (inRange && offQuiet && onMa > 0)
-    report(P_CHARGE, St::Pass, "", "off %.1f mA; on %.3f A at %.2f V (expected ~%.3f A), %.1f W", offMa, onMa / 1000.0f,
-           onV, expectMa / 1000.0f, onV * onMa / 1000.0f);
-  else
-    report(P_CHARGE, St::Fail, c, "off %.1f mA; on %.3f A at %.2f V (expected ~%.3f A)", offMa, onMa / 1000.0f, onV,
-           expectMa / 1000.0f);
+  if (!onOk)
+    c += sfmt("no 12 V across the load when on: GPIO%u -> 330 ohm -> MOSFET gate (left leg), 12 V -> 47 ohm -> "
+              "drain (middle leg), source (right leg) -> GND, 12 V GND joined to the ESP32 GND; ", CHARGE_LOAD);
+  if (!offOk)
+    c += "12 V across the load while off: MOSFET drain and source swapped, or the 47 ohm goes straight to GND; ";
+  report(P_CHARGE, St::Fail, c, "on: %s, off: %s", onOk ? "yes" : "no", offOk ? "yes" : "no");
 }
 
 // =====================================================================
-// Live wire check: while you re-seat wires, the screen shows at once whether the light sensor,
-// the INA219 answer, and what both end switches read (every change is logged).
+// Live wire check: while you re-seat wires, the screen shows at once the beam reading
+// and what both end switches read (every change is logged).
 // =====================================================================
 constexpr uint32_t WIRE_CHECK_MS = 10UL * 60UL * 1000UL;  // 10 min; BTN_2 stops it early
 
@@ -1493,8 +1418,7 @@ void liveWireCheck() {
                 WIRE_CHECK_MS / 60000);
   Countdown cd(WIRE_CHECK_MS);
   ButtonWatch stop(BTN_2);
-  int lastIna = -1, lastOpen = -1, lastClosed = -1;
-  bool ina = false;
+  int lastOpen = -1, lastClosed = -1;
   uint32_t beam = 0;
   int swOpen = LOW, swClosed = LOW;
   uint32_t flipsOpen = 0, flipsClosed = 0;  // how often each switch changed: many = loose contact
@@ -1518,9 +1442,6 @@ void liveWireCheck() {
     if (millis() - lastScan >= 500) {
       lastScan = millis();
       beam = beamMv();
-      ina = i2cPresent(ADDR_INA219, 1);
-      if (ina != lastIna) Serial.printf("  [%3lus] INA219 0x40: %s\n", t, ina ? "ANSWERS" : "no answer");
-      lastIna = ina;
       if (screenOk) {
         display.clearDisplay();
         display.setTextSize(1);
@@ -1529,8 +1450,6 @@ void liveWireCheck() {
         display.printf("WIRE CHECK    %4ds", cd.secLeft());
         display.setCursor(0, 14);
         display.printf("Beam: %lu mV", (unsigned long)beam);
-        display.setCursor(0, 26);
-        display.printf("INA219 0x40: %s", ina ? "YES" : "no");
         display.setCursor(0, 38);
         display.printf("SW_OPEN:   %s", swOpen == LOW ? "LOW ok" : "HIGH !!");
         display.setCursor(0, 50);
@@ -1540,8 +1459,8 @@ void liveWireCheck() {
     }
     delay(5);
   }
-  Serial.printf("  wire check ended: beam %lu mV, INA219 %s, SW_OPEN %s (%lu changes), SW_CLOSED %s (%lu changes)\n",
-                (unsigned long)beam, ina ? "ANSWERS" : "no answer", swOpen == LOW ? "LOW" : "HIGH",
+  Serial.printf("  wire check ended: beam %lu mV, SW_OPEN %s (%lu changes), SW_CLOSED %s (%lu changes)\n",
+                (unsigned long)beam, swOpen == LOW ? "LOW" : "HIGH",
                 (unsigned long)flipsOpen, swClosed == LOW ? "LOW" : "HIGH", (unsigned long)flipsClosed);
 }
 
@@ -1551,10 +1470,10 @@ void liveWireCheck() {
 void printMenu() {
   Serial.println();
   Serial.println("=== garage hwtest: type a step + Enter ===");
-  Serial.println("  0  I2C scan + INA219 + RGB colour map");
+  Serial.println("  0  I2C scan + RGB colour map");
   Serial.println("  1  boot check: outputs LOW, idle state of every input");
   Serial.println("  2  screen + buttons");
-  Serial.println("  3  I2C scan + light sensor + current sensor");
+  Serial.println("  3  I2C scan (screen)");
   Serial.println("  4  distance sensors (hand at 10 cm, then 30 cm)");
   Serial.println("  5  end switches + light beam");
   Serial.println("  6  card reader (card + key tag) + RGB light");
@@ -1565,7 +1484,7 @@ void printMenu() {
   Serial.println("  j  run the door end to end: tap B1 = to OPEN, tap B2 = to CLOSED, stops at the switch (12 V)");
   Serial.println("  4c / 4o  car / outside distance sensor only");
   Serial.println("  rgb  RGB light only (red, green, blue one at a time)");
-  Serial.println("  w  live wire check (light sensor, INA219, end switches) while you fix wires");
+  Serial.println("  w  live wire check (beam, end switches) while you fix wires");
   Serial.println("  t  results table   x  everything OFF   m  this menu");
 }
 
@@ -1598,9 +1517,8 @@ void runCommand(String cmd) {
     testScreen();
     testButtons();
   } else if (cmd == "3") {
-    announce("STEP 3: I2C sensors");
+    announce("STEP 3: I2C scan");
     testI2C();
-    testIna();
   } else if (cmd == "4") {
     announce("STEP 4: distance");
     testOneDistance(P_DIST_CAR, DIST_CAR_TRIG, DIST_CAR_ECHO, "CAR");
@@ -1634,7 +1552,6 @@ void runCommand(String cmd) {
   } else if (cmd == "0") {
     announce("STEP 0: I2C + RGB");
     testI2C();
-    testIna();
     testRgbMap();
   } else if (cmd == "rgbmap") {
     announce("RGB colour map");

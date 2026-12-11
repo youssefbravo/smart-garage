@@ -318,7 +318,7 @@ static void sendStatus() {
            lightIsOn() ? "true" : "false", jsonEscape(lightReason()).c_str(), chargeStateName(),
            jsonEscape(chargeReason()).c_str(), chargeBatteryPct(), chargeBusV(), chargeCurrentMa(), chargePowerW(),
            chargeEnergyWh(), (unsigned long)chargeSessionS(), (unsigned long)chargeEtaS(),
-           "false");  // no current sensor fitted: values are estimated
+           "false");  // fixed 47 ohm load: values are worked out, not measured
   sendJson(200, buf);
 }
 

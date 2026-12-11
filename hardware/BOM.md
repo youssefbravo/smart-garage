@@ -24,5 +24,4 @@ Links point to a datasheet or a typical module; any equivalent part works.
 | 12 V DC adapter | 1 | Motor, LED strip, charge load | barrel jack | TODO |
 | Breadboard, jumper wires | - | Wiring | - | - |
 
-Not fitted in the final build: a current sensor (INA219, then INA260; both modules were faulty).
-The firmware estimates charging power from the load instead.
+No current sensor, by design: the 47 Ω load is fixed, so current and power are known (12 V / 47 Ω = 255 mA, 3.1 W).

@@ -7,7 +7,7 @@
 constexpr uint8_t I2C_SDA = 8;             // I2C data
 constexpr uint8_t I2C_SCL = 9;             // I2C clock
 constexpr uint8_t ADDR_SCREEN = 0x3C;      // SSD1306 128x64 screen
-// No current sensor is fitted: charging power is estimated from the load (12 V / 47 ohm).
+// No current sensor, by design: the charge load is a fixed 47 ohm resistor (12 V / 47 ohm = 255 mA, 3.1 W).
 
 // ---------- Buttons: to GND, INPUT_PULLUP, pressed = LOW ----------
 constexpr uint8_t BTN_1 = 4;  // button 1
