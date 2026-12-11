@@ -208,13 +208,3 @@ docs/            project report (PDF), screenshots
 - **The 3.3 V short.** The red (3.3 V) and blue (ground) rails touched, which shorted 3.3 V to ground. Now I check there's no beep between 3.3 V and ground before I power up.
 - **My first ESP32 died during wiring.** I swapped in the spare board and kept going.
 
-## How I built this
-
-I designed the garage, built the model, did all the wiring and soldering, and debugged the hardware with a multimeter.
-
-How I used AI, honestly:
-
-- **Claude (chat)** helped me plan the build and debug the hardware.
-- **Claude Code** wrote most of the firmware from my step-by-step specs and helped me debug it, while I tested every feature on the real board and said what to change.
-- **Claude Code** also drew the KiCad schematic from my wiring list and pin map.
-- I'm going through the code now so I can explain all of it.
