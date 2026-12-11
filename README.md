@@ -25,7 +25,7 @@ Early prototype of the door logic: [door-fsm](https://github.com/youssefbravo/do
 | **Screen** | A 128×64 OLED with four short pages: door, light, charging, Wi-Fi. BTN_2 goes to the next page. |
 | **Web app** | The board makes its own Wi-Fi network and serves one web page. It shows the door, light and battery moving live, pops up a message for every command, and makes the phone buzz when you tap. |
 
-**No current sensor, by design:** the charge load is a fixed 47 Ω resistor, so current and power are known (12 V / 47 Ω = 255 mA, 3.1 W) and were checked with a multimeter; a live sensor isn't needed. Measured across the 47 Ω: **TODO V**.
+**No current sensor, by design:** the charge load is a fixed 47 Ω resistor, so current and power are known (12 V / 47 Ω = 255 mA, 3.1 W) and were checked with a multimeter; a live sensor isn't needed. Measured across the 47 Ω: **11.88 V**, which gives 253 mA and 3.0 W, about 1 % and 2 % under the 12 V figures.
 
 ## How the code is split up
 
