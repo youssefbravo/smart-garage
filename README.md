@@ -4,7 +4,7 @@
 
 This is my smart garage: a small wooden model with a motorised door, safety sensors, a light that turns on when a car drives in, and an EV charging point you unlock with an RFID tag. I control it with two buttons, a small OLED screen, and a web page on my phone. The board serves that page itself, behind a PIN.
 
-I wrote it in C/C++ with PlatformIO and the Arduino framework, on an ESP32-S3-DevKitC-1 (N16R8).
+The firmware is C/C++ with PlatformIO and the Arduino framework, on an ESP32-S3-DevKitC-1 (N16R8).
 
 Early prototype of the door logic: [door-fsm](https://github.com/youssefbravo/door-fsm).
 
@@ -114,8 +114,8 @@ stateDiagram-v2
 | Level | How | Result |
 |---|---|---|
 | Unit tests | `pio test -e native`: Unity runs the `lib/` logic on my PC | **74 tests, all pass**: door state machine 27, sensors 23, light/charging/login 24. |
-| Compiler | `-Wall -Wextra -Werror` on my code (and on `lib/` in the PC build) | 0 warnings |
-| Static analysis | `pio check` (cppcheck: warning, style, performance, portability) | 0 findings in my code |
+| Compiler | `-Wall -Wextra -Werror` on the project's own code (and on `lib/` in the PC build) | 0 warnings |
+| Static analysis | `pio check` (cppcheck: warning, style, performance, portability) | 0 findings in the project's own code |
 | Hardware-in-the-loop | `python tools/hil_test.py COM5` talks to the real board over serial, checks its log, and tells me what to do with my hands. The motor only moves after I type `y`. It writes `tools/test-report.md`. | See the report |
 | Hardware bring-up | `pio run -e hwtest`: a separate firmware that checks every part and wire, one at a time | Used for wiring checks |
 
