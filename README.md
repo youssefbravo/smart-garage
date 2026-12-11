@@ -114,6 +114,12 @@ stateDiagram-v2
 
 Bugs the tests and logs caught during development include: a beam that read "clear" when blocked under the LED strip, a closed door detected as a car (17 cm), a double RFID read that started and stopped a session within 0.7 s, an RC522 reader silenced by a 3.3 V dip, and a door timeout that was shorter than real travel.
 
+## Hardware
+
+- [Bill of materials](hardware/BOM.md): every part, its role, interface and pins
+- [Wiring diagram (Fritzing)](hardware/fritzing/)
+- [Photos](hardware/photos/)
+
 ## Pin map
 
 | Function | GPIO |
@@ -153,5 +159,6 @@ src/             Arduino glue: pins, motor driver, screen, web server
 src/hwtest/      separate bring-up firmware (pio run -e hwtest)
 test/            Unity unit tests (pio test -e native)
 tools/           hardware-in-the-loop test
+hardware/        bill of materials, wiring diagram, photos
 docs/            screenshots
 ```
