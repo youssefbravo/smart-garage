@@ -2,3 +2,11 @@
 .vscode/
 include/secrets.h
 .claude/settings.local.json
+
+# KiCad: per-user view settings, backups, autosaves, lock files
+*.kicad_prl
+*-backups/
+_autosave-*
+\#auto_saved_files\#
+~*.lck
+fp-info-cache
