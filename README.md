@@ -4,18 +4,15 @@
 
 This is my smart garage: a small wooden model with a motorised door, safety sensors, a light that turns on when a car drives in, and an EV charging point you unlock with an RFID tag. I control it with two buttons, a small OLED screen, and a web page on my phone. The board serves that page itself, behind a PIN.
 
-The firmware is C/C++ with PlatformIO and the Arduino framework, on an ESP32-S3-DevKitC-1 (N16R8).
-
-Early prototype of the door logic: [door-fsm](https://github.com/youssefbravo/door-fsm).
-
-<!-- TODO: hero image, e.g. ![Smart Garage](hardware/photos/overview.jpg) -->
-**Hero image:** TODO
-
-**Demo video:** coming soon.
-
 | My phone web app (served by the ESP32) | PIN lock screen |
 |---|---|
 | ![Dashboard](docs/web-dashboard.png) | ![Login](docs/web-login.png) |
+
+<!-- Hero photo (hardware/photos/overview.jpg) and the demo video go here once I have them. -->
+
+The firmware is C/C++ with PlatformIO and the Arduino framework, on an ESP32-S3-DevKitC-1 (N16R8).
+
+Early prototype of the door logic: [door-fsm](https://github.com/youssefbravo/door-fsm).
 
 ## What it does
 
@@ -200,8 +197,9 @@ docs/            screenshots
 ### Things that went wrong
 
 - **Breadboard v1 was a mess.** Wires crossed everywhere and I couldn't follow one when something broke. So I pulled it all out and rebuilt it, colour-coded and tidy.
-- **A cut ground line gave 1.4 V on the blue rail.** The ground rail should read 0 V, but one ground wire was cut, so the rail floated at 1.4 V and parts acted strangely. I replaced the wire.
+- **A ground line that floated at 1.4 V.** The rails were fine, but the bottom blue line wasn't connected to the ESP32's ground, so it floated at 1.4 V. The laser worked again once its ground went to the ESP32's G pin.
 - **The 3.3 V short.** The red (3.3 V) and blue (ground) rails touched, which shorted 3.3 V to ground. Now I check there's no beep between 3.3 V and ground before I power up.
+- **My first ESP32 died during wiring.** I swapped in the spare board and kept going.
 
 ## How I built this
 
