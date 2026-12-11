@@ -115,6 +115,12 @@ stateDiagram-v2
 | Hardware-in-the-loop | `python tools/hil_test.py COM5` talks to the real board over serial, checks its log, and guides the hand steps. The motor moves only after you type `y`. Writes `tools/test-report.md`. | See the report |
 | Hardware bring-up | `pio run -e hwtest`: a separate firmware that checks every part and wire one at a time | Used for wiring checks |
 
+### Bring-up tool: `src/hwtest/hwtest.cpp`
+
+This is a **separate firmware for bringing up the hardware**, not part of the product. `build_src_filter` keeps it out of the main build; you flash it with `pio run -e hwtest -t upload`. It walks through every part in wiring order (boot levels, screen, buttons, I2C, distance sensors, switches, beam, RFID, RGB, then the motor and 12 V loads after you confirm), and for each failure it names the wire to check.
+
+It is **one file on purpose**. It shares only `pins.h` with the main firmware and none of its modules, so it still works when the main firmware or a library is broken. That is exactly when you need it, and it means you can read it top to bottom next to the breadboard. It also still contains an optional INA219 check from early bring-up; that sensor is not fitted, so the check just reports "no answer".
+
 Bugs the tests and logs caught during development include: a beam that read "clear" when blocked under the LED strip, a closed door detected as a car (17 cm), a double RFID read that started and stopped a session within 0.7 s, an RC522 reader silenced by a 3.3 V dip, and a door timeout that was shorter than real travel.
 
 ## Hardware
@@ -159,7 +165,7 @@ lib/door/        door state machine (pure C)
 lib/sensors/     beam, swing zone, car presence decisions (pure C)
 lib/control/     light, charging, web login logic (pure C)
 src/             Arduino glue: pins, motor driver, screen, web server
-src/hwtest/      separate bring-up firmware (pio run -e hwtest)
+src/hwtest/      bring-up tool: separate one-file test firmware (pio run -e hwtest)
 test/            Unity unit tests (pio test -e native)
 tools/           hardware-in-the-loop test
 hardware/        bill of materials, wiring diagram, photos
