@@ -130,6 +130,7 @@ Bugs the tests and logs caught along the way: the beam read "clear" while blocke
 ## Hardware
 
 - [Bill of materials](hardware/BOM.md): every part, what it does, how it connects, and its pins
+- [Wiring list](hardware/fritzing/WIRING.md): every connection, wire colour, and which Fritzing part to use
 - [Wiring diagram (Fritzing)](hardware/fritzing/)
 - [Photos](hardware/photos/)
 
