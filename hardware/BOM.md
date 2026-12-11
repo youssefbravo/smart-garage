@@ -1,7 +1,8 @@
 # Bill of materials
 
 Everything on the model, with the GPIO each part uses (full map: [`include/pins.h`](../include/pins.h)).
-Links point to a datasheet or a typical module; any equivalent part works.
+Links point to the shop page, a datasheet or a typical module; any equivalent part works.
+A TODO means I still need to find the exact part I bought (see the list at the end).
 
 | Part | Qty | Role | Interface | Link |
 |---|---|---|---|---|
@@ -17,7 +18,7 @@ Links point to a datasheet or a typical module; any equivalent part works.
 | MFRC522 RFID reader + key tag | 1 | Charging access | SPI: SS 10, MOSI 11, SCK 12, MISO 13, RST 14 | [NXP MFRC522 datasheet](https://www.nxp.com/docs/en/data-sheet/MFRC522.pdf) |
 | SSD1306 128×64 OLED | 1 | Status pages | I2C 0x3C, SDA 8 / SCL 9 | [Adafruit 326](https://www.adafruit.com/product/326) |
 | RGB LED module, common cathode | 1 | Charging status colour | GPIO 48 / 47 / 21 | TODO |
-| IRLB4132 logic-level N-MOSFET | 2 | Low-side switches for the LED strip and the charge load | GPIO 39 / 2 | TODO |
+| IRLB4132 logic-level N-MOSFET | 2 | Low-side switches for the LED strip and the charge load | GPIO 39 / 2 | [BerryBase IRLB4132PBF](https://www.berrybase.de/infineon-irlb4132pbf-n-kanal-mosfet-hexfet-technologie-to220ab-gehaeuse-100a-30v) |
 | 330 Ω + 10 kΩ resistors | 2 + 2 | MOSFET gate resistor + gate pull-down (off at boot) | - | - |
 | 12 V LED strip | 1 | Garage light (E1) | via MOSFET on GPIO 39 | TODO |
 | 47 Ω 10 W resistor | 1 | Stands in for the car's charger (~255 mA, ~3 W at 12 V) | via MOSFET on GPIO 2 | TODO |
@@ -25,3 +26,17 @@ Links point to a datasheet or a typical module; any equivalent part works.
 | Breadboard, jumper wires | - | Wiring | - | - |
 
 No current sensor, by design: the 47 Ω load is fixed, so current and power are known (12 V / 47 Ω = 255 mA, 3.1 W).
+
+## TODO: look these up in my order emails
+
+Generic parts: there are many versions, so I only link the exact one I bought. For each, find the shop (Berrybase, Conrad or Amazon.de), the product page, and:
+
+- **12 V DC gear motor**: model or article number, rpm, gearbox ratio, shaft size
+- **Micro switches (NC)**: model or article number, lever type
+- **Push buttons**: size (e.g. 6×6 or 12×12 mm), how many legs
+- **Laser module**: model name on the listing, voltage (5 V), colour or wavelength
+- **LDR**: type number on the listing (the resistance range is printed there)
+- **RGB LED module**: model name, and that it's common cathode
+- **12 V LED strip**: LEDs per metre, length, colour, LED type
+- **47 Ω 10 W resistor**: cement (white block) or aluminium housing, brand
+- **12 V adapter**: current rating (A) and plug size (e.g. 5.5 × 2.1 mm)
