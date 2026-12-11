@@ -202,7 +202,10 @@ docs/            screenshots
 
 ## How I built this
 
-TODO
+I designed the garage, built the model, did all the wiring and soldering, and debugged the hardware with a multimeter.
 
-<!-- TODO: AI note (how AI tools were used in this project) -->
-TODO: AI note
+How I used AI, honestly:
+
+- **Claude (chat)** helped me plan the build and debug the hardware.
+- **Claude Code** wrote most of the firmware from my step-by-step specs and helped me debug it, while I tested every feature on the real board and said what to change.
+- I'm going through the code now so I can explain all of it.
