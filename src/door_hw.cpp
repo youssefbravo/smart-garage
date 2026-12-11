@@ -1,7 +1,8 @@
-﻿#include "door_hw.h"
+#include "door_hw.h"
 #include <Preferences.h>
 #include "pins.h"
 #include "ultrasonic.h"
+#include "sensors.h"
 
 // ---------- Tuning ----------
 constexpr uint8_t DUTY_NORMAL_PCT = 70;       // normal runs: about 70% speed
@@ -17,14 +18,7 @@ constexpr uint32_t SWITCH_DEBOUNCE_MS = 5;
 constexpr uint32_t BOTH_SWITCHES_MS = 50;     // both pressed this long -> FAULT
 constexpr uint32_t BUTTON_DEBOUNCE_MS = 30;
 constexpr uint32_t RESET_HOLD_MS = 2000;      // BTN_2 held this long in FAULT -> reset
-constexpr uint32_t BEAM_BLOCKED_MV = 150;     // below = beam blocked
-constexpr uint32_t BEAM_CLEAR_MV = 250;       // above = clear again (hysteresis)
-constexpr uint32_t BEAM_DEBOUNCE_MS = 50;
-// The door swings out: anything closer blocks opening. The empty swing zone itself reads 29-31 cm,
-// so the limit sits below that; clearing needs a bit more distance so it doesn't flicker at the edge.
-constexpr float OUTSIDE_BLOCK_CM = 25.0f;
-constexpr float OUTSIDE_CLEAR_CM = 27.0f;
-constexpr int OUTSIDE_HITS = 2;               // readings in a row before we believe it
+// Beam and swing-zone thresholds live in lib/sensors (sensors.h), where they are unit-tested.
 
 // ---------- State ----------
 static door_t door;
@@ -57,11 +51,8 @@ struct Debounced {  // a digital input that must stay put for `ms` before it cou
 };
 static Debounced swOpen, swClosed, btn1, btn2;
 
-static uint32_t beamMv = 0;
-static bool beamBlocked = false;
-static uint32_t beamSince = 0;
-static int outsideHits = 0, outsideClearHits = 0;
-static bool outsideBlocked = false;
+static beam_t beam;
+static zone_t zone;
 static uint32_t outsideSeen = 0;
 
 static uint32_t bothSince = 0, btn2DownSince = 0, unknownRetryMs = 0, moveStartMs = 0;
@@ -149,7 +140,7 @@ static void motorUpdate() {
 }
 
 // ---------- Inputs -> events ----------
-static door_inputs_t inputs() { return door_inputs_t{!outsideBlocked, !beamBlocked}; }
+static door_inputs_t inputs() { return door_inputs_t{!zone.blocked, !beam.blocked}; }
 
 static void logChanges();
 
@@ -164,47 +155,19 @@ static void fire(door_event_t ev) {
   logChanges();
 }
 
-// Fail-safe: a sensor that is broken counts as BLOCKED, never as clear.
-// Beam: a healthy LDR divider reads ~400-1800 mV with the laser on. Stuck at the top of the ADC range
-// (>= 3000 mV) means GPIO1 is tied to 3.3 V or the 330 ohm to GND is missing: blocking can't be seen.
-constexpr uint32_t BEAM_FAULT_MV = 3000;
-constexpr uint32_t SENSOR_FAULT_MS = 1000;  // that long without a sane reading -> fault
-static bool beamFault = false, outsideFault = false;
-static uint32_t beamSaneMs = 0, outsideEchoMs = 0, clearLevelMs = 0;
-static float clearLevel = 400;  // learned "beam clear" reading (mV)
-
+// Read the sensors; lib/sensors decides what the numbers mean (fail-safe: broken = blocked).
 static void readBeam() {
   uint32_t sum = 0;
   for (int i = 0; i < 4; i++) sum += analogReadMilliVolts(BEAM_ADC);
-  beamMv = sum / 4;
-  if (beamMv < BEAM_FAULT_MV) beamSaneMs = millis();
-  // A fault found at boot stays until a sane reading comes in; later faults need 1 s of full scale.
-  const bool fault = (beamFault && beamMv >= BEAM_FAULT_MV) || millis() - beamSaneMs >= SENSOR_FAULT_MS;
-  if (fault != beamFault) {
-    beamFault = fault;
-    Serial.printf(fault ? "[door] beam sensor FAULT (%lu mV, stuck at full scale): treated as BLOCKED - check the "
-                          "330 ohm from GPIO1 to GND and that GPIO1 doesn't touch 3.3 V\n"
-                        : "[door] beam sensor OK again (%lu mV)\n",
-                  (unsigned long)beamMv);
-  }
-  // The LED strip's light also falls on the LDR, so a fixed threshold can miss a block while the strip
-  // is on. Instead the beam learns its normal "clear" level (laser + whatever room/strip light) and a
-  // drop to 60% of it counts as blocked (measured: clear 2040 mV, blocked 820 mV with the strip on;
-  // clear ~1650 mV, blocked ~70 mV with it off). The clear level follows slowly (about 2 s) and only while the
-  // beam is clear, so a hand moving in can't drag it down.
-  if (millis() - clearLevelMs >= 100) {
-    clearLevelMs = millis();
-    if (!beamBlocked && !beamFault && beamMv > clearLevel * 0.7f) clearLevel = clearLevel * 0.95f + beamMv * 0.05f;
-  }
-  const float blockAt = max((float)BEAM_BLOCKED_MV, clearLevel * 0.6f);
-  const float clearAt = max((float)BEAM_CLEAR_MV, clearLevel * 0.8f);
-  const bool rawBlocked = beamFault || (beamBlocked ? (beamMv < clearAt) : (beamMv < blockAt));
-  if (rawBlocked == beamBlocked) {
-    beamSince = millis();
-  } else if (millis() - beamSince >= BEAM_DEBOUNCE_MS) {
-    beamBlocked = rawBlocked;
-    Serial.printf("[door] beam %s (%lu mV)\n", beamBlocked ? "BLOCKED" : "clear", (unsigned long)beamMv);
-    if (beamBlocked) fire(EV_BEAM_BLOCKED);
+  const sensor_change_t ch = beam_update(&beam, sum / 4, millis());
+  if (ch.fault_changed)
+    Serial.printf(beam.fault ? "[door] beam sensor FAULT (%lu mV, stuck at full scale): treated as BLOCKED - check the "
+                               "330 ohm from GPIO1 to GND and that GPIO1 doesn't touch 3.3 V\n"
+                             : "[door] beam sensor OK again (%lu mV)\n",
+                  (unsigned long)beam.mv);
+  if (ch.blocked_changed) {
+    Serial.printf("[door] beam %s (%lu mV)\n", beam.blocked ? "BLOCKED" : "clear", (unsigned long)beam.mv);
+    if (beam.blocked) fire(EV_BEAM_BLOCKED);
   }
 }
 
@@ -213,33 +176,17 @@ static void readOutside() {
   if (outside.readings() == outsideSeen) return;  // no new reading yet
   outsideSeen = outside.readings();
   const float cm = outside.cm();
-  // No echo at all for a second means the sensor is not working (power, TRIG or ECHO wire):
-  // the door must not open blind, so that counts as blocked too.
-  if (cm > 0) outsideEchoMs = millis();
-  const bool fault = millis() - outsideEchoMs >= SENSOR_FAULT_MS;
-  if (fault != outsideFault) {
-    outsideFault = fault;
-    Serial.println(fault ? "[door] outside sensor FAULT (no echo for 1 s): treated as BLOCKED - check its 5 V, GND, "
-                           "TRIG (GPIO15) and ECHO (GPIO16 via the level converter)"
-                         : "[door] outside sensor OK again");
-  }
-  const bool near = outsideFault || (cm > 0 && cm < (outsideBlocked ? OUTSIDE_CLEAR_CM : OUTSIDE_BLOCK_CM));
-  if (near) {
-    outsideClearHits = 0;
-    if (++outsideHits >= OUTSIDE_HITS && !outsideBlocked) {
-      outsideBlocked = true;
-      Serial.printf("[door] outside BLOCKED (%.0f cm)\n", cm);
-      fire(EV_OUTSIDE_BLOCKED);
-    }
-  } else {
-    outsideHits = 0;
-    if (++outsideClearHits >= OUTSIDE_HITS && outsideBlocked) {
-      outsideBlocked = false;
-      Serial.printf("[door] outside clear (%s)\n", cm > 0 ? String(cm, 0).c_str() : "no echo");
-    }
+  const sensor_change_t ch = zone_update(&zone, cm, millis());
+  if (ch.fault_changed)
+    Serial.println(zone.fault ? "[door] outside sensor FAULT (no echo for 1 s): treated as BLOCKED - check its 5 V, "
+                                "GND, TRIG (GPIO15) and ECHO (GPIO16 via the level converter)"
+                              : "[door] outside sensor OK again");
+  if (ch.blocked_changed) {
+    Serial.printf("[door] outside %s (%s)\n", zone.blocked ? "BLOCKED" : "clear",
+                  cm > 0 ? String(cm, 0).c_str() : "no echo");
+    if (zone.blocked) fire(EV_OUTSIDE_BLOCKED);
   }
 }
-
 // At boot or after a reset: find out where the door is from the switches.
 static void resolveUnknown() {
   if (door.state != DOOR_UNKNOWN || millis() < unknownRetryMs) return;
@@ -328,16 +275,13 @@ void doorBegin() {
   Serial.printf("[door] OPEN = %s\n", openDir == 1 ? "AIN1 HIGH" : "AIN2 HIGH");
 
   door_init(&door);
-  readBeam();
-  beamSaneMs = outsideEchoMs = millis();   // each sensor gets its first second to give a reading
-  // Start from the real beam state. Full scale at boot is already a fault: never home-close blind.
-  beamFault = beamMv >= BEAM_FAULT_MV;
-  beamBlocked = beamFault || beamMv < BEAM_BLOCKED_MV;
-  if (!beamBlocked) clearLevel = max(400.0f, (float)beamMv);  // first guess of the clear level
-  if (beamFault) Serial.printf("[door] beam sensor FAULT at boot (%lu mV): treated as BLOCKED\n", (unsigned long)beamMv);
-  Serial.printf("[door] beam %s (%lu mV)\n", beamBlocked ? "BLOCKED" : "clear", (unsigned long)beamMv);
+  uint32_t sum = 0;
+  for (int i = 0; i < 4; i++) sum += analogReadMilliVolts(BEAM_ADC);
+  beam_init(&beam, sum / 4, millis());  // start from the real beam state (full scale = fault)
+  zone_init(&zone, millis());
+  if (beam.fault) Serial.printf("[door] beam sensor FAULT at boot (%lu mV): treated as BLOCKED\n", (unsigned long)beam.mv);
+  Serial.printf("[door] beam %s (%lu mV)\n", beam.blocked ? "BLOCKED" : "clear", (unsigned long)beam.mv);
 }
-
 void doorLoop() {
   readSwitchesAndButtons();
   readBeam();
@@ -352,9 +296,9 @@ void doorCommand(door_event_t ev) { fire(ev); }
 const door_t &doorState() { return door; }
 float doorOutsideCm() { return outside.cm(); }
 uint32_t doorOutsideReadings() { return outside.readings(); }
-uint32_t doorBeamMv() { return beamMv; }
-float doorBeamClearLevel() { return clearLevel; }
-bool doorBeamBlocked() { return beamBlocked; }
-bool doorOutsideBlocked() { return outsideBlocked; }
-bool doorBeamFault() { return beamFault; }
-bool doorOutsideFault() { return outsideFault; }
+uint32_t doorBeamMv() { return beam.mv; }
+float doorBeamClearLevel() { return beam.clear_level; }
+bool doorBeamBlocked() { return beam.blocked; }
+bool doorOutsideBlocked() { return zone.blocked; }
+bool doorBeamFault() { return beam.fault; }
+bool doorOutsideFault() { return zone.fault; }

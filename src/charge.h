@@ -1,6 +1,6 @@
-﻿// M13 EV charging: car present + tap the key tag -> charge MOSFET on (the 47 ohm load stands in for the
-// car), a simulated battery fills to 100% in about 60 s. Tap again = stop and reset. An INA260 measures
-// current, voltage, power and energy; without it the values are estimated from the load. RGB shows status.
+// M13 EV charging: car present + tap the key tag -> charge MOSFET on (the 47 ohm load stands in for the
+// car), a simulated battery fills to 100% in about 60 s. Tap again = stop and reset. Voltage, current, power
+// and energy are estimated from the load (12 V / 47 ohm). RGB shows status. Logic: lib/control/charge_logic.
 #pragma once
 #include <Arduino.h>
 
@@ -12,7 +12,6 @@ bool chargeStop(const char *why);   // stop + reset (web page); false if nothing
 ChargeState chargeState();
 const char *chargeStateName();
 const char *chargeReason();         // why the last session ended / what happened
-bool chargeSensorOk();              // INA260 answering? (false = the values below are estimated)
 float chargeCurrentMa();
 float chargeBusV();
 float chargePowerW();

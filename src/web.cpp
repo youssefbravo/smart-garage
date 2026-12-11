@@ -1,16 +1,23 @@
-﻿#include "web.h"
+#include "web.h"
 #include <WebServer.h>
 #include "door_hw.h"
 #include "car.h"
 #include "light.h"
 #include "charge.h"
 #include "net.h"
+#include "secrets.h"
+#include "auth.h"
+#include <esp_random.h>
 
 static WebServer server(80);
 
 // One self-contained page (no internet needed): neon "night garage" look. It asks /api/status
 // twice a second and animates the door, the light and the battery; every button answers with a
 // message (toast), big events get a banner, and the phone buzzes on a tap.
+//
+// Security: the page itself holds no data. Every /api call except /api/login needs the session
+// token (X-Token header) that a correct PIN gives (lib/control/auth: 5 wrong PINs = 60 s lock-out,
+// 30 min idle = logged out). Commands are POST only. Responses forbid caching and framing.
 static const char PAGE[] PROGMEM = R"HTML(<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -98,6 +105,21 @@ box-shadow:0 10px 30px rgba(0,0,0,.5);animation:tin .25s ease-out;font-weight:60
 .toast.bad{border-left-color:var(--red)}.toast.info{border-left-color:var(--cyan)}
 .toast.out{animation:tout .25s ease-in forwards}
 @keyframes tin{from{opacity:0;transform:translateY(12px) scale(.97)}}@keyframes tout{to{opacity:0;transform:translateY(8px)}}
+/* PIN lock screen */
+#lock{position:fixed;inset:0;z-index:20;display:none;place-items:center;background:radial-gradient(120% 70% at 50% 0%,#3a0f4f,#0b0614 70%)}
+#lock.show{display:grid}
+.lockbox{width:min(88vw,320px);text-align:center}
+.lockbox .sign{font-size:34px;margin-bottom:18px}
+.dots{display:flex;justify-content:center;gap:12px;margin:16px 0 18px;min-height:16px}
+.dots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--cyan);box-shadow:0 0 8px rgba(34,228,255,.5)}
+.dots i.f{background:var(--cyan)}
+.dots.shake{animation:shake .4s}
+@keyframes shake{20%,60%{transform:translateX(-10px)}40%,80%{transform:translateX(10px)}}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pad button{font-size:26px;padding:16px 0}
+#lockMsg{min-height:1.4em;color:var(--dim);margin:0 0 6px}
+#lockMsg.bad{color:var(--red)}
+.logout{background:none;border:1px solid var(--line);box-shadow:none;flex:none;font-size:12px;padding:8px 10px;color:var(--dim);font-family:system-ui;font-style:normal;letter-spacing:.1em}
 #banner{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:10;opacity:0}
 #banner.show{animation:ban 2.6s ease forwards}
 #banner div{font-family:var(--display);font-style:italic;text-transform:uppercase;font-size:clamp(40px,11vw,92px);line-height:.95;text-align:center;
@@ -108,7 +130,7 @@ background:linear-gradient(90deg,transparent,rgba(0,0,0,.75) 15%,rgba(0,0,0,.75)
 @keyframes ban{0%{opacity:0;transform:scale(1.25)}12%{opacity:1;transform:scale(1)}80%{opacity:1}100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 </style></head><body>
-<header><h1 class="sign">Smart Garage<small>Bay 01 &middot; Open 24/7</small></h1><div class="live" id="live"><i></i><span>LIVE</span></div></header>
+<header><h1 class="sign">Smart Garage<small>Bay 01 &middot; Open 24/7</small></h1><div style="display:flex;gap:8px;align-items:center"><div class="live" id="live"><i></i><span>LIVE</span></div><button class="logout" id="logout">LOCK</button></div></header>
 <main>
 <section class="card">
 <p class="tag">Door <span id="doorReason" class="sub" style="margin:0"></span></p>
@@ -149,16 +171,32 @@ background:linear-gradient(90deg,transparent,rgba(0,0,0,.75) 15%,rgba(0,0,0,.75)
 <div class="row"><button class="warn" data-cmd="charge_stop">Stop &amp; reset</button></div>
 </section>
 </main>
+<div id="lock"><div class="lockbox"><h1 class="sign">Smart Garage<small>Enter PIN</small></h1>
+<div class="dots" id="dots"></div><p id="lockMsg"></p>
+<div class="pad" id="pad"></div></div></div>
 <div id="toasts"></div><div id="banner"><div id="bannerTxt"></div></div>
 <script>
-const $=id=>document.getElementById(id);let prev=null,fails=0;
+const $=id=>document.getElementById(id);let prev=null,fails=0,token=sessionStorage.getItem('t')||'',pin='';
+async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',cache:'no-store',
+headers:{'X-Token':token,'Content-Type':'application/x-www-form-urlencoded'},body:body||undefined});
+if(r.status==401){lock('');throw new Error('locked')}return r.json()}
+function lock(msg,bad){token='';sessionStorage.removeItem('t');pin='';dots();$('lockMsg').textContent=msg||'';$('lockMsg').className=bad?'bad':'';$('lock').className='show'}
+function dots(){$('dots').innerHTML='<i class="f"></i>'.repeat(pin.length)+'<i></i>'.repeat(Math.max(0,6-pin.length))}
+async function tryPin(){try{const r=await(await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'pin='+encodeURIComponent(pin)})).json();
+if(r.ok){token=r.token;sessionStorage.setItem('t',token);$('lock').className='';buzz(20);toast('Welcome back','info');prev=null;refresh()}
+else{buzz([60,40,60]);$('dots').classList.remove('shake');void $('dots').offsetWidth;$('dots').classList.add('shake');pin='';dots();
+$('lockMsg').textContent=r.msg;$('lockMsg').className='bad'}}catch(e){$('lockMsg').textContent='No answer from the garage'}}
+['1','2','3','4','5','6','7','8','9','C','0','OK'].forEach(k=>{const b=document.createElement('button');b.textContent=k;
+b.className=k=='OK'?'cy':k=='C'?'warn':'';b.onclick=()=>{buzz(10);if(k=='C')pin='';else if(k=='OK'){if(pin.length>=4)tryPin()}else if(pin.length<8)pin+=k;dots()};$('pad').appendChild(b)});
+document.addEventListener('keydown',e=>{if(!$('lock').className)return;if(/^[0-9]$/.test(e.key)&&pin.length<8)pin+=e.key;else if(e.key=='Backspace')pin=pin.slice(0,-1);else if(e.key=='Enter'&&pin.length>=4)return tryPin();dots()});
+$('logout').onclick=async()=>{try{await api('/api/logout','x=1')}catch(e){}lock('Locked')};
 const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
 function toast(msg,kind){const t=document.createElement('div');t.className='toast '+(kind||'');t.textContent=msg;$('toasts').prepend(t);
 while($('toasts').children.length>3)$('toasts').lastChild.remove();setTimeout(()=>{t.classList.add('out');setTimeout(()=>t.remove(),260)},2600)}
 function banner(big,small,bad){const b=$('banner');$('bannerTxt').innerHTML=big+(small?'<small>'+small+'</small>':'');b.className='';void b.offsetWidth;b.className='show'+(bad?' bad':'')}
 document.querySelectorAll('[data-cmd]').forEach(b=>b.onclick=async()=>{buzz(15);b.classList.add('busy');
-try{const r=await(await fetch('/api/cmd?do='+b.dataset.cmd)).json();toast(r.msg,r.ok?'':'bad');if(!r.ok)buzz([40,60,40]);refresh()}
-catch(e){toast('No answer from the garage','bad')}b.classList.remove('busy')});
+try{const r=await api('/api/cmd','do='+b.dataset.cmd);toast(r.msg,r.ok?'':'bad');if(!r.ok)buzz([40,60,40]);refresh()}
+catch(e){if(e.message!='locked')toast('No answer from the garage','bad')}b.classList.remove('busy')});
 const doorPos={OPEN:-100,OPENING:-100,CLOSED:0,CLOSING:0,STOPPED:-50,UNKNOWN:-50,FAULT:-50};/* % of the 104-unit door */
 const doorCls={OPEN:'g',CLOSED:'c',OPENING:'y',CLOSING:'y',STOPPED:'y',UNKNOWN:'y',FAULT:'r'};
 const fmt=(x,d)=>x.toFixed(d);
@@ -167,7 +205,7 @@ const door=s.door;$('door').textContent=door;$('door').className='state '+(doorC
 $('slats').style.transform='translateY('+(doorPos[door]*1.04)+'px)';
 let note='All clear';if(s.beam_fault)note='Beam sensor fault - treated as blocked';else if(s.outside_fault)note='Outside sensor fault - treated as blocked';
 else if(s.beam_blocked)note='Something is in the doorway';else if(s.outside_blocked)note='Something is in the swing zone';
-else if(door=='OPENING')note='Openingâ€¦';else if(door=='CLOSING')note='Closingâ€¦';
+else if(door=='OPENING')note='Opening\u2026';else if(door=='CLOSING')note='Closing\u2026';
 $('doorNote').textContent=note;$('doorReason').textContent=s.door_reason=='OK'?'':s.door_reason;
 $('laser').classList.toggle('cut',s.beam_blocked);
 $('zone').setAttribute('fill',s.outside_blocked?'#ff3b4e':'#22e4ff');$('zone').setAttribute('opacity',s.outside_blocked?'.35':'.08');
@@ -189,7 +227,7 @@ $('hint').style.display=(ch=='IDLE'||ch=='NO_CAR'||ch=='REFUSED')?'':'none';
 $('hintTxt').textContent=ch=='IDLE'?'Car parked. Tap the key tag to start charging.':ch=='REFUSED'?'That card is not allowed. Use the key tag.':'Park the car, then tap the key tag on the reader.';
 $('est').style.display=s.measured?'none':'';
 $('v').textContent=fmt(s.volts,1);$('ma').textContent=fmt(s.ma,0);$('w').textContent=fmt(s.watts,2);
-$('wh').textContent=fmt(s.wh*1000,1);$('sess').textContent=s.session_s+' s';$('eta').textContent=charging?s.eta_s+' s':'â€“';
+$('wh').textContent=fmt(s.wh*1000,1);$('sess').textContent=s.session_s+' s';$('eta').textContent=charging?s.eta_s+' s':'\u2013';
 if(prev){
 if(prev.door!=door&&(door=='OPEN'||door=='CLOSED'))toast('Door '+door.toLowerCase(),'info');
 if(!prev.beam_blocked&&s.beam_blocked&&door!='CLOSED'){banner('Doorway blocked','door will not close',1);buzz([60,40,60])}
@@ -197,13 +235,13 @@ if(!prev.outside_blocked&&s.outside_blocked){toast('Something in the swing zone'
 if(prev.car_present!=s.car_present)toast(s.car_present?'Car detected':'Car left','info');
 if(prev.light_on!=s.light_on)toast('Light '+(s.light_on?'on':'off'),'info');
 if(prev.charge!='CHARGING'&&charging){banner('Charging','tag accepted');buzz(30)}
-if(prev.charge=='CHARGING'&&ch=='FULL'){banner('Charge complete','100% Â· '+fmt(s.wh*1000,1)+' mWh');buzz([80,50,80])}
+if(prev.charge=='CHARGING'&&ch=='FULL'){banner('Charge complete','100% \u00b7 '+fmt(s.wh*1000,1)+' mWh');buzz([80,50,80])}
 if(prev.charge=='CHARGING'&&ch!='FULL'&&ch!='CHARGING')toast('Charging stopped: '+s.charge_reason,'info');
 if(prev.charge!='REFUSED'&&ch=='REFUSED'){toast('Refused: '+s.charge_reason,'bad');buzz([40,60,40])}}
 prev=s}
-async function refresh(){try{const s=await(await fetch('/api/status',{cache:'no-store'})).json();
+async function refresh(){if(!token){if(!$('lock').className)lock('');return}try{const s=await api('/api/status');
 if(fails>1)toast('Connected again','info');fails=0;$('live').className='live';$('live').lastChild.textContent='LIVE';render(s)}
-catch(e){if(++fails==2)toast('Lost the garage - retrying','bad');if(fails>1){$('live').className='live off';$('live').lastChild.textContent='OFFLINE'}}}
+catch(e){if(e.message=='locked')return;if(++fails==2)toast('Lost the garage - retrying','bad');if(fails>1){$('live').className='live off';$('live').lastChild.textContent='OFFLINE'}}}
 refresh();setInterval(refresh,500);
 </script></body></html>)HTML";
 
@@ -216,7 +254,56 @@ static String jsonEscape(const char *s) {
   return out;
 }
 
+static auth_t auth;
+
+// Headers on every answer: never cache, never show inside another site's frame, no type guessing.
+static void secureHeaders() {
+  server.sendHeader("Cache-Control", "no-store");
+  server.sendHeader("X-Frame-Options", "DENY");
+  server.sendHeader("X-Content-Type-Options", "nosniff");
+  server.sendHeader("Referrer-Policy", "no-referrer");
+}
+
+static void sendJson(int code, const String &body) {
+  secureHeaders();
+  server.send(code, "application/json", body);
+}
+
+// Every protected endpoint starts with this: no valid token -> 401 and the page shows the PIN pad.
+static bool authorized() {
+  if (auth_check(&auth, server.header("X-Token").c_str(), millis())) return true;
+  sendJson(401, "{\"ok\":false,\"msg\":\"Log in first\"}");
+  return false;
+}
+
+static void handleLogin() {
+  uint8_t rnd[16];
+  esp_fill_random(rnd, sizeof rnd);  // hardware random number generator
+  const auth_result_t r = auth_login(&auth, server.arg("pin").c_str(), WEB_PIN, rnd, millis());
+  if (r == AUTH_OK) {
+    Serial.println("[web] login OK");
+    return sendJson(200, String("{\"ok\":true,\"token\":\"") + auth.token + "\"}");
+  }
+  if (r == AUTH_LOCKED) {
+    const uint32_t s = auth_lock_left_s(&auth, millis());
+    Serial.printf("[web] login refused: locked for %lu s\n", (unsigned long)s);
+    return sendJson(200, "{\"ok\":false,\"msg\":\"Too many wrong PINs. Wait " + String(s) + " s\"}");
+  }
+  Serial.printf("[web] wrong PIN (%d of %d)\n", auth.fails, AUTH_MAX_FAILS);
+  const int left = AUTH_MAX_FAILS - auth.fails;
+  sendJson(200, left > 0 ? "{\"ok\":false,\"msg\":\"Wrong PIN, " + String(left) + " tries left\"}"
+                         : String("{\"ok\":false,\"msg\":\"Too many wrong PINs. Locked 60 s\"}"));
+}
+
+static void handleLogout() {
+  if (!authorized()) return;
+  auth_logout(&auth);
+  Serial.println("[web] logged out");
+  sendJson(200, "{\"ok\":true}");
+}
+
 static void sendStatus() {
+  if (!authorized()) return;
   const door_t &d = doorState();
   char buf[900];
   snprintf(buf, sizeof buf,
@@ -231,13 +318,13 @@ static void sendStatus() {
            lightIsOn() ? "true" : "false", jsonEscape(lightReason()).c_str(), chargeStateName(),
            jsonEscape(chargeReason()).c_str(), chargeBatteryPct(), chargeBusV(), chargeCurrentMa(), chargePowerW(),
            chargeEnergyWh(), (unsigned long)chargeSessionS(), (unsigned long)chargeEtaS(),
-           chargeSensorOk() ? "true" : "false");
-  server.send(200, "application/json", buf);
+           "false");  // no current sensor fitted: values are estimated
+  sendJson(200, buf);
 }
 
 static void reply(bool ok, const String &msg) {
   Serial.printf("[web] -> %s%s\n", ok ? "" : "REFUSED: ", msg.c_str());
-  server.send(200, "application/json", "{\"ok\":" + String(ok ? "true" : "false") + ",\"msg\":\"" + jsonEscape(msg.c_str()) + "\"}");
+  sendJson(200, "{\"ok\":" + String(ok ? "true" : "false") + ",\"msg\":\"" + jsonEscape(msg.c_str()) + "\"}");
 }
 
 // Door command, then say what really happened (moving, already there, or refused and why).
@@ -250,6 +337,7 @@ static void doorReply(door_event_t ev, door_state_t moving, door_state_t done, c
 }
 
 static void handleCmd() {
+  if (!authorized()) return;
   const String c = server.arg("do");
   Serial.printf("[web] %s\n", c.c_str());
   if (c == "open") return doorReply(EV_CMD_OPEN, DOOR_OPENING, DOOR_OPEN, "opening");
@@ -265,13 +353,21 @@ static void handleCmd() {
     const bool was = chargeStop("stopped from the web page");
     return reply(true, was ? "Charging stopped, battery reset" : "Battery reset");
   }
-  server.send(400, "application/json", "{\"ok\":false,\"msg\":\"Unknown command\"}");
+  sendJson(400, "{\"ok\":false,\"msg\":\"Unknown command\"}");
 }
 
 void webBegin() {
-  server.on("/", HTTP_GET, [] { server.send_P(200, "text/html", PAGE); });
+  auth_init(&auth);
+  static const char *HEADERS[] = {"X-Token"};
+  server.collectHeaders(HEADERS, 1);
+  server.on("/", HTTP_GET, [] {
+    secureHeaders();
+    server.send_P(200, "text/html", PAGE);
+  });
+  server.on("/api/login", HTTP_POST, handleLogin);
+  server.on("/api/logout", HTTP_POST, handleLogout);
   server.on("/api/status", HTTP_GET, sendStatus);
-  server.on("/api/cmd", HTTP_GET, handleCmd);
+  server.on("/api/cmd", HTTP_POST, handleCmd);  // POST only: a link or a page preload can't move the door
   server.onNotFound([] { server.send(404, "text/plain", "not found"); });
   server.begin();
   Serial.println("[web] page ready on port 80");

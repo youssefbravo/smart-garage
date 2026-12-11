@@ -85,9 +85,12 @@ void rgbLoop() {
     digitalWrite(48, RGB_OFF);
     digitalWrite(47, RGB_OFF);
     digitalWrite(21, RGB_OFF);
-    if (step < 3) digitalWrite(pin[step], RGB_ON);
-    if (step < 3) Serial.printf("[rgb] now GPIO%u only (%s of 3)\n", pin[step], step == 0 ? "1st" : step == 1 ? "2nd" : "3rd");
-    else Serial.println("[rgb] now dark (next round starts)");
+    if (step < 3) {
+      digitalWrite(pin[step], RGB_ON);
+      Serial.printf("[rgb] now GPIO%u only (%s of 3)\n", pin[step], step == 0 ? "1st" : step == 1 ? "2nd" : "3rd");
+    } else {
+      Serial.println("[rgb] now dark (next round starts)");
+    }
     shown = Rgb::OFF;
     forceWrite = true;
     return;

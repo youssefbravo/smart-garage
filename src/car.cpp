@@ -1,39 +1,28 @@
-﻿#include "car.h"
+#include "car.h"
 #include "pins.h"
 #include "ultrasonic.h"
+#include "sensors.h"
 
-// Empty bay reads 17-23 cm (the closed door). Anything closer is the car; a car right at the sensor
-// can read 1-2 cm, which still counts. A little extra distance is needed to count it gone (no flicker).
-constexpr float CAR_IN_CM = 14.0f;
-constexpr float CAR_OUT_CM = 15.5f;
-constexpr uint32_t ARRIVE_MS = 400;   // in range this long -> car detected (fast)
-constexpr uint32_t LEAVE_MS = 1500;   // out of range this long -> car gone (a bad echo can't end a charge)
-
+// Reads the inside distance sensor; lib/sensors decides "car / no car" (1-14 cm for 0.4 s = car,
+// out of range for 1.5 s = gone).
 static Ultrasonic sensor;
-static uint32_t seen = 0, since = 0;
-static bool rawIn = false, present = false;
+static presence_t car;
+static uint32_t seen = 0;
 
 void carBegin() {
   sensor.begin(DIST_CAR_TRIG, DIST_CAR_ECHO, Ultrasonic::PERIOD_MS / 2);  // staggered from the outside sensor
-  since = millis();
+  presence_init(&car, millis());
 }
 
 void carLoop() {
   sensor.update();
   if (sensor.readings() != seen) {
     seen = sensor.readings();
-    const float cm = sensor.cm();
-    const bool in = cm > 0 && cm <= (present ? CAR_OUT_CM : CAR_IN_CM);
-    if (in != rawIn) {
-      rawIn = in;
-      since = millis();
-    }
+    presence_sample(&car, sensor.cm(), millis());
   }
-  if (rawIn != present && millis() - since >= (rawIn ? ARRIVE_MS : LEAVE_MS)) {
-    present = rawIn;
-    Serial.printf("[car] %s (%.0f cm)\n", present ? "car PRESENT" : "no car", sensor.cm());
-  }
+  if (presence_tick(&car, millis()))
+    Serial.printf("[car] %s (%.0f cm)\n", car.present ? "car PRESENT" : "no car", sensor.cm());
 }
 
-bool carPresent() { return present; }
+bool carPresent() { return car.present; }
 float carCm() { return sensor.cm(); }

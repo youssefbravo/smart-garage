@@ -1,4 +1,4 @@
-﻿// Door feature, hardware side: reads the end switches, buttons, light beam and outside sensor,
+// Door feature, hardware side: reads the end switches, buttons, light beam and outside sensor,
 // feeds events into the pure-C state machine (lib/door) and drives the motor. No blocking delays.
 #pragma once
 #include <Arduino.h>

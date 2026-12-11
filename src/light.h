@@ -1,4 +1,4 @@
-﻿// E1 automatic light: the 12 V LED strip.
+// E1 automatic light: the 12 V LED strip.
 // AUTO: on while a car is detected, off 10 s after it has gone. ON / OFF are manual commands.
 #pragma once
 #include <Arduino.h>

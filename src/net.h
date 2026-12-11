@@ -1,16 +1,9 @@
-﻿// Wi-Fi (credentials in include/secrets.h, not in git) and time from the internet (NTP, Europe/Berlin).
-// No home Wi-Fi set in secrets.h -> the board opens its own Wi-Fi (access point) for the phone instead;
-// then there is no internet time.
+// The garage's own Wi-Fi (access point) for the phone web page. Name and password in include/secrets.h.
 #pragma once
 #include <Arduino.h>
 
 void netBegin();
-void netLoop();
-bool netConnected();         // connected to the home Wi-Fi
-bool netApMode();            // running its own Wi-Fi instead
 String netSsid();
-String netApPassword();      // the garage's own Wi-Fi password, "" when on the home Wi-Fi
-bool netTimeValid();         // true once NTP has given us the time
-int netMinutesOfDay();       // local time as minutes since midnight (0-1439), -1 if unknown
-String netTimeText();        // "HH:MM:SS" or "--:--"
-String netIp();
+String netApPassword();  // shown on the screen's Wi-Fi page
+String netIp();          // 192.168.4.1
+int netClients();        // phones connected right now

@@ -1,4 +1,4 @@
-﻿#include "screen.h"
+#include "screen.h"
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
@@ -68,8 +68,8 @@ static void drawLight() {
 static void drawCharge() {
   header("CHARGING");
   const ChargeState st = chargeState();
-  char buf[32];
   if (st == ChargeState::CHARGING || st == ChargeState::FULL) {
+    char buf[32];
     snprintf(buf, sizeof buf, "%.0f%%", chargeBatteryPct());
     big(buf);
     // battery bar
