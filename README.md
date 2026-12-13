@@ -8,7 +8,11 @@ This is my smart garage: a small wooden model with a motorised door, safety sens
 |---|---|
 | ![Dashboard](docs/web-dashboard.png) | ![Login](docs/web-login.png) |
 
-<!-- Hero photo (hardware/photos/overview.jpg) and the demo video go here once I have them. -->
+**Demo video (34 s):** the real garage on the left, the web app on the right, in sync: door, safety stops, automatic light, and RFID charging.
+
+[![Demo video: garage camera and web app side by side](docs/smart-garage-demo.jpg)](docs/smart-garage-demo.mp4)
+
+<!-- Hero photo (hardware/photos/overview.jpg) goes here once I have it. -->
 
 The firmware is C/C++ with PlatformIO and the Arduino framework, on an ESP32-S3-DevKitC-1 (N16R8).
 
@@ -182,7 +186,7 @@ src/hwtest/      bring-up tool: separate one-file test firmware (pio run -e hwte
 test/            Unity unit tests (pio test -e native)
 tools/           hardware-in-the-loop test
 hardware/        bill of materials, wiring diagram, schematic, photos
-docs/            project report (PDF), screenshots
+docs/            project report (PDF), demo video, screenshots
 ```
 
 ## What I learned
