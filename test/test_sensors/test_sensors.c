@@ -153,27 +153,47 @@ static void test_zone_empty_zone_at_30cm_is_clear(void)
     TEST_ASSERT_FALSE(z.blocked);
 }
 
-static void test_zone_hand_blocks_after_two_readings(void)
+static void test_zone_hand_blocks_after_three_readings(void)
 {
     zone_t z;
     zone_init(&z, 0);
     zone_update(&z, 17.0f, 70);
-    TEST_ASSERT_FALSE(z.blocked);
     zone_update(&z, 17.0f, 140);
-    TEST_ASSERT_TRUE(z.blocked);
+    TEST_ASSERT_FALSE(z.blocked);  /* first median below the limit: one hit */
+    zone_update(&z, 17.0f, 210);
+    TEST_ASSERT_TRUE(z.blocked);   /* second one: blocked, about 0.2 s after the hand came */
 }
 
-static void test_zone_hysteresis_26cm_stays_blocked(void)
+static void test_zone_door_itself_at_23_to_27cm_is_clear(void)
+{
+    /* Real readings while the door swung open and stood open (2026-12-12 log). */
+    const float door[] = {25, 24, 25, 23, 26, 27, 24, 25, 25, 24, 23, 25, 26, 24};
+    zone_t z;
+    zone_init(&z, 0);
+    for (uint32_t i = 0; i < sizeof door / sizeof door[0]; i++) {
+        zone_update(&z, door[i], (i + 1) * 70);
+        TEST_ASSERT_FALSE(z.blocked);
+    }
+}
+
+static void test_zone_single_stray_echo_is_ignored(void)
 {
     zone_t z;
     zone_init(&z, 0);
-    zone_update(&z, 20.0f, 70);
-    zone_update(&z, 20.0f, 140);
-    zone_update(&z, 26.0f, 210);
-    zone_update(&z, 26.0f, 280);
+    const float v[] = {31, 31, 8, 31, 31, 9, 31};
+    for (uint32_t i = 0; i < sizeof v / sizeof v[0]; i++) zone_update(&z, v[i], (i + 1) * 70);
+    TEST_ASSERT_FALSE(z.blocked);
+}
+
+static void test_zone_hysteresis_21cm_stays_blocked(void)
+{
+    zone_t z;
+    zone_init(&z, 0);
+    for (uint32_t i = 1; i <= 3; i++) zone_update(&z, 15.0f, i * 70);
     TEST_ASSERT_TRUE(z.blocked);
-    zone_update(&z, 30.0f, 350);
-    zone_update(&z, 30.0f, 420);
+    for (uint32_t i = 4; i <= 8; i++) zone_update(&z, 21.0f, i * 70);
+    TEST_ASSERT_TRUE(z.blocked);
+    for (uint32_t i = 9; i <= 11; i++) zone_update(&z, 30.0f, i * 70);
     TEST_ASSERT_FALSE(z.blocked);
 }
 
@@ -269,8 +289,10 @@ int main(void)
     RUN_TEST(test_beam_stuck_full_scale_becomes_fault);
     RUN_TEST(test_beam_fault_clears_with_sane_reading);
     RUN_TEST(test_zone_empty_zone_at_30cm_is_clear);
-    RUN_TEST(test_zone_hand_blocks_after_two_readings);
-    RUN_TEST(test_zone_hysteresis_26cm_stays_blocked);
+    RUN_TEST(test_zone_hand_blocks_after_three_readings);
+    RUN_TEST(test_zone_door_itself_at_23_to_27cm_is_clear);
+    RUN_TEST(test_zone_single_stray_echo_is_ignored);
+    RUN_TEST(test_zone_hysteresis_21cm_stays_blocked);
     RUN_TEST(test_zone_no_echo_for_1s_is_fault_and_blocked);
     RUN_TEST(test_zone_single_lost_echo_is_fine);
     RUN_TEST(test_car_detected_within_half_a_second);

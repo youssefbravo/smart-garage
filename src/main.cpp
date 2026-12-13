@@ -72,7 +72,8 @@ static void i2cScan() {
 }
 
 // Serial commands for testing: o/c/s = open/close/stop, a/n/f = light AUTO/ON/OFF,
-// x = stop charging, i = I2C scan, p = RGB pin check, r = RGB colour check, ? = status.
+// x = stop charging, i = I2C scan, p = RGB pin check, r = RGB colour check, ? = status,
+// b / u = stream the beam / outside-sensor readings.
 static bool beamStream = false;  // 'b': print the beam reading 5 times a second (for tuning)
 static void beamPrint() {
   static uint32_t t = 0;
@@ -82,8 +83,18 @@ static void beamPrint() {
                 lightIsOn() ? "ON" : "off", doorBeamBlocked() ? "BLOCKED" : "clear");
 }
 
+static bool outsideStream = false;  // 'u': print every outside-sensor reading (for tuning)
+static void outsidePrint() {
+  static uint32_t seen = 0;
+  if (!outsideStream || doorOutsideReadings() == seen) return;
+  seen = doorOutsideReadings();
+  Serial.printf("[out] %lu ms  %.1f cm  door %s  %s\n", (unsigned long)millis(), doorOutsideCm(),
+                door_state_name(doorState().state), doorOutsideBlocked() ? "BLOCKED" : "clear");
+}
+
 static void serialCommands() {
   beamPrint();
+  outsidePrint();
   if (!Serial.available()) return;
   const char c = Serial.read();
   switch (c) {
@@ -95,6 +106,7 @@ static void serialCommands() {
     case 'f': lightSetMode(LightMode::OFF); break;
     case 'x': chargeStop("stopped by user"); break;
     case 'b': beamStream = !beamStream; break;
+    case 'u': outsideStream = !outsideStream; break;
     case 'i': i2cScan(); break;
     case 'r': rgbTest(120000); break;
     case 'p': rgbPinTest(120000); break;

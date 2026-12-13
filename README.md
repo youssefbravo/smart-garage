@@ -21,7 +21,7 @@ Early prototype of the door logic: [door-fsm](https://github.com/youssefbravo/do
 | Part | What it does |
 |---|---|
 | **Door** | A DC motor through a TB6612 driver, with an end switch at each end. A state machine in plain C handles BTN_1 (open / close / stop), finds where the door is at boot (homing), stops with a fault if the door takes too long, and clears the fault when you hold BTN_2. |
-| **Door safety** | A laser shines across the doorway onto a light sensor. The door won't close while the beam is broken, and if the beam breaks while it's closing, it opens again. An ultrasonic sensor outside watches where the door swings: it won't open if something is closer than 25 cm. |
+| **Door safety** | A laser shines across the doorway onto a light sensor. The door won't close while the beam is broken, and if the beam breaks while it's closing, it opens again. An ultrasonic sensor outside watches where the door swings: it won't open if something is closer than 20 cm (the door itself reads 23-27 cm, so it never blocks itself). |
 | **E1 automatic light** | A 12 V LED strip turns on when the inside ultrasonic sensor sees a car (within 0.4 s) and off 10 s after it leaves. I can also switch it on or off by hand. |
 | **M13 EV charging** | With a car parked, tap the RFID key tag and the charging MOSFET switches on (a 47 Ω resistor stands in for the car). A pretend battery fills up in 60 s. Tap again to stop and reset. The RGB light shows yellow (ready), green (charging), blue (full) or blinking red (refused). |
 | **Screen** | A 128×64 OLED with four short pages: door, light, charging, Wi-Fi. BTN_2 goes to the next page. |
@@ -86,7 +86,7 @@ stateDiagram-v2
 | Outputs in a random state at power-up | `allOutputsSafe()` sets the motor, strip, charge load and RGB LOW before anything else runs. |
 | The motor runs past an end switch | The motor stops in the same loop that the switch reads pressed, before the state machine even hears about it. |
 | The door closes on something in the doorway | Laser beam: the door won't close, and opens again if the beam breaks while it's closing. |
-| The door swings into something outside | Ultrasonic check: the door won't open with something within 25 cm. It only counts as clear again from 27 cm (2 cm of hysteresis), so it doesn't flicker. |
+| The door swings into something outside | Ultrasonic check: the door won't open with something within 20 cm. It only counts as clear again from 22 cm (2 cm of hysteresis), and it uses the median of the last 3 readings, so one stray echo or the door itself can't trip it. |
 | **A broken sensor says "all clear"** | **Fail-safe:** a beam stuck at full scale, or an outside sensor with no echo for 1 s, counts as **blocked**. This is checked at boot too, so homing never runs blind. |
 | The LED strip's light fools the beam sensor | The beam learns its normal "clear" level and counts anything below 60 % of it as blocked. A fixed threshold missed blocks with the strip on (2040 → 820 mV, compared with 1650 → 70 mV with it off). |
 | The motor jams, or a switch breaks | If the door takes more than 3× its measured travel time, it goes to FAULT, and you have to hold BTN_2 for 2 s to reset it. Both switches pressed at once is a FAULT too. |
@@ -169,7 +169,7 @@ python tools/hil_test.py COM5                      # hardware-in-the-loop test
 
 Then join the Wi-Fi **SmartGarage**, open **http://192.168.4.1** and type the PIN.
 
-Serial commands (115200 baud): `o`/`c`/`s` door, `a`/`n`/`f` light, `x` stop charging, `?` status, `i` I2C scan, `b` beam stream, `r`/`p` RGB checks.
+Serial commands (115200 baud): `o`/`c`/`s` door, `a`/`n`/`f` light, `x` stop charging, `?` status, `i` I2C scan, `b` beam stream, `u` outside-sensor stream, `r`/`p` RGB checks.
 
 ## Project layout
 

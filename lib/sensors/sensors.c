@@ -59,6 +59,16 @@ void zone_init(zone_t *z, uint32_t now_ms)
     z->fault = false;
     z->hits = z->clear_hits = 0;
     z->echo_ms = now_ms;  /* the sensor gets its first second to answer */
+    for (int i = 0; i < ZONE_MEDIAN_N; i++) z->last[i] = ZONE_FAR_CM;
+    z->next = 0;
+}
+
+static float median3(const float v[3])
+{
+    const float a = v[0], b = v[1], c = v[2];
+    if ((a <= b && b <= c) || (c <= b && b <= a)) return b;
+    if ((b <= a && a <= c) || (c <= a && a <= b)) return a;
+    return c;
 }
 
 sensor_change_t zone_update(zone_t *z, float cm, uint32_t now_ms)
@@ -70,8 +80,10 @@ sensor_change_t zone_update(zone_t *z, float cm, uint32_t now_ms)
         z->fault = fault;
         ch.fault_changed = true;
     }
+    z->last[z->next] = cm > 0 ? cm : ZONE_FAR_CM;
+    z->next = (z->next + 1) % ZONE_MEDIAN_N;
     const float limit = z->blocked ? ZONE_CLEAR_CM : ZONE_BLOCK_CM;
-    const bool near = z->fault || (cm > 0 && cm < limit);
+    const bool near = z->fault || median3(z->last) < limit;
     if (near) {
         z->clear_hits = 0;
         if (++z->hits >= ZONE_HITS && !z->blocked) {

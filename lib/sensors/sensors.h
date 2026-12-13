@@ -45,17 +45,23 @@ sensor_change_t beam_update(beam_t *b, uint32_t mv, uint32_t now_ms);
 float beam_block_at(const beam_t *b);  /* current "blocked below" threshold, mV */
 
 /* ---------- Swing zone in front of the door (outside HC-SR04, in cm; <= 0 = no echo) ----------
- * Blocks opening below 25 cm, clear again from 27 cm (the empty zone reads ~30 cm).
- * Two readings in a row are needed either way. No echo at all for 1 s = fault = blocked. */
-#define ZONE_BLOCK_CM 25.0f
-#define ZONE_CLEAR_CM 27.0f
+ * Measured: the empty zone reads 29-33 cm, the door itself (open or moving) 23-27 cm, a hand 5-22 cm.
+ * So it blocks below 20 cm and is clear again from 22 cm: the door can never block itself.
+ * Each decision uses the median of the last 3 readings (one stray echo can't trip it), and two
+ * such medians in a row are needed either way. No echo at all for 1 s = fault = blocked. */
+#define ZONE_BLOCK_CM 20.0f
+#define ZONE_CLEAR_CM 22.0f
 #define ZONE_HITS 2
+#define ZONE_MEDIAN_N 3       /* median3() in sensors.c is written for exactly 3 */
+#define ZONE_FAR_CM 999.0f    /* a lost echo counts as "nothing near" for the median */
 
 typedef struct {
     bool blocked;
     bool fault;
     int hits, clear_hits;
     uint32_t echo_ms;
+    float last[ZONE_MEDIAN_N];  /* last readings, no echo stored as far away */
+    int next;
 } zone_t;
 
 void zone_init(zone_t *z, uint32_t now_ms);
