@@ -10,7 +10,9 @@ This is my smart garage: a small wooden model with a motorised door, safety sens
 
 **Demo video (34 s):** the real garage on the left, the web app on the right, in sync: door, safety stops, automatic light, and RFID charging.
 
-[![Demo video: garage camera and web app side by side](docs/smart-garage-demo.jpg)](docs/smart-garage-demo.mp4)
+![Demo: garage camera and web app side by side](docs/smart-garage-demo.gif)
+
+Full-quality video: [smart-garage-demo.mp4](https://github.com/youssefbravo/smart-garage/raw/main/docs/smart-garage-demo.mp4) (downloads, 9 MB).
 
 <!-- Hero photo (hardware/photos/overview.jpg) goes here once I have it. -->
 
