@@ -118,7 +118,7 @@ stateDiagram-v2
 
 | Level | How | Result |
 |---|---|---|
-| Unit tests | `pio test -e native`: Unity runs the `lib/` logic on my PC | **74 tests, all pass**: door state machine 27, sensors 23, light/charging/login 24. |
+| Unit tests | `pio test -e native`: Unity runs the `lib/` logic on my PC | **76 tests, all pass**: door state machine 27, sensors 25, light/charging/login 24. |
 | Compiler | `-Wall -Wextra -Werror` on the project's own code (and on `lib/` in the PC build) | 0 warnings |
 | Static analysis | `pio check` (cppcheck: warning, style, performance, portability) | 0 findings in the project's own code |
 | Hardware-in-the-loop | `python tools/hil_test.py COM5` talks to the real board over serial, checks its log, and tells me what to do with my hands. The motor only moves after I type `y`. It writes `tools/test-report.md`. | See the report |
